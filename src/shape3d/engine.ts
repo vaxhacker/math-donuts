@@ -468,6 +468,16 @@ export class ShapeEngine {
   /** While a run is on: the list for a frame's time (store.ts runFrame), drawn every frame (SPEC 54). */
   private runTerms: ((now: number) => Term[] | null) | null = null;
   private runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: 0 };
+  /* Half detail while the surface keeps changing (a run, a drag of the white dot on a spread round
+     it, a list gliding to a preset): a change to the finest meshes costs more than a frame, so while
+     changes keep coming the mesh is drawn with at most LIGHT_CORNERS corners, and at full detail
+     again LIGHT_REST ms after the last change. Never a band (the Möbius strip with relief). */
+  private light = false;
+  private resizeNow = false;
+  /** The last change to the surface: when, what it cost, and how many came one after another. */
+  private changedAt = -1e9;
+  private changeCost = 0;
+  private changeRun = 0;
   /** The slowest the step may be told to go (late frames, store.ts giveWay): every n-th frame. */
   private runFloor: (() => number) | null = null;
   private shiftDown = false;
@@ -768,7 +778,8 @@ export class ShapeEngine {
     const rebanded = !newShape && this.sm!.band !== band;
     const respread = !!prev && spreadOf(prev) !== spreadOf(s);
     // The mesh takes its steps from what is in the shape (grid.ts); a new size keeps the camera.
-    const size = !prev || prev.terms !== s.terms || newShape || rebanded || respread ? meshSize(s.shapeId, s.terms, spreadOf(s)) : null;
+    const size = !prev || prev.terms !== s.terms || newShape || rebanded || respread || this.resizeNow ? this.sizeFor(s, band) : null;
+    this.resizeNow = false;
     const resized = !newShape && !!size && (size.NU !== this.sm!.NU || size.NV !== this.sm!.NV || rebanded);
     if (newShape || resized) this.buildShape(s.shapeId, size!.NU, size!.NV, band);
     // Labels alone do not touch the surface. On Rings the white dot is the rings' centre (SPEC 58.6).
@@ -793,6 +804,27 @@ export class ShapeEngine {
     if (marksMove) this.buildMarks();
     else if (surface) this.placeShapeLabels();
     this.invalidate();
+  }
+
+  /** The mesh for a state: meshSize (grid.ts), halved along its longer side until it has at most
+   *  LIGHT_CORNERS corners while the surface keeps changing (`light`). */
+  private sizeFor(s: EngineState, band: boolean) {
+    const z = meshSize(s.shapeId, s.terms, spreadOf(s));
+    if (!this.light || band) return z;
+    let { NU, NV } = z;
+    while (NU * NV > LIGHT_CORNERS && Math.max(NU, NV) % 2 === 0) { if (NU >= NV) NU /= 2; else NV /= 2; }
+    return { ...z, NU, NV };
+  }
+
+  private setLight(on: boolean) {
+    if (this.light === on || !this.state) return;
+    this.light = on;
+    this.resizeNow = true;
+    const t0 = performance.now();
+    this.setState({ ...this.state });
+    // for the speed scripts: each switch and what it cost
+    const el = this.renderer.domElement;
+    el.dataset.light = `${el.dataset.light ?? ''} ${on ? 'half' : 'full'}:${Math.round(performance.now() - t0)}/${Math.round(this.builtMs)}`.slice(-80);
   }
 
   setMarks(m: Marks) {
@@ -1036,7 +1068,9 @@ export class ShapeEngine {
     this.boxKey = '';
   }
 
+  private builtMs = 0;
   private buildShape(id: ShapeId, NU: number, NV: number, band = false) {
+    const tBuild = performance.now();
     this.clearShape();
     this.lastAmt = 0;
     const shape = SHAPES[id];
@@ -1256,6 +1290,8 @@ export class ShapeEngine {
       },
     });
 
+    this.builtMs = performance.now() - tBuild;
+
     // Seam labels and pit labels.
     const warn = '<b>does not join up</b> along the red seam: each position on it would need two different pairs';
     const mk = (cls: string, html: string, align: Align, optional: boolean): Label => {
@@ -1277,6 +1313,14 @@ export class ShapeEngine {
   }
 
   private update() {
+    const t0 = performance.now();
+    this.updateNow();
+    this.changeRun = t0 - this.changedAt < LIGHT_GAP ? this.changeRun + 1 : 0;
+    this.changedAt = t0;
+    this.changeCost = performance.now() - t0;
+  }
+
+  private updateNow() {
     const sm = this.sm, s = this.state;
     if (!sm || !s) return;
     const { count, sx, sy, pos, nrm, texData, base, baseN, NU, NV } = sm;
@@ -2649,6 +2693,12 @@ export class ShapeEngine {
       busy = true;
     }
     if (this.controls.update()) { this.dirty = true; this.labelsDirty = true; this.picStale = true; busy = true; }
+    // half detail while the surface keeps changing, full detail once it rests (see `light`)
+    if (this.state && this.sm && !this.sm.band) {
+      if (!this.light && this.changeRun >= 2 && this.changeCost > LIGHT_COST && this.sm.NU * this.sm.NV > LIGHT_CORNERS) this.setLight(true);
+      else if (this.light && performance.now() - this.changedAt > LIGHT_REST) this.setLight(false);
+    }
+    if (this.light) busy = true;
     // a run: the list for this frame's time, before anything is picked on the surface (SPEC 54)
     // (out of sight it costs nothing: coming back into sight wakes the loop)
     // Every frame when a step fits in it; a step that costs more (relief with many numbers: the surface,
@@ -2667,7 +2717,7 @@ export class ShapeEngine {
         this.runTerms = f;
         R.sum += performance.now() - t0; R.n++;
         if (now - R.since >= 1000) {
-          const c = R.sum / R.n, beat = c <= 5 ? 1 : c <= 8 ? 2 : 3;
+          const c = R.sum / R.n, beat = c <= 9 ? 1 : c <= 14 ? 2 : 3;
           if (beat !== R.beat) { R.beat = beat; R.f = 1; }
           R.sum = 0; R.n = 0; R.since = now;
         }
@@ -3005,6 +3055,11 @@ function gridIndex(NU: number, NV: number, step: number, outward: 1 | -1): Uint3
  *  straight toward the axis, from every side), or the few places on a conoid's pole where the line
  *  turns round. Each such corner then takes the normal of its neighbours along the other coordinate
  *  (the same angle, one step either side), which is the up the surface has as it comes in. */
+/** Half detail while moving (ShapeEngine.light): the most corners then; a change must cost more than
+ *  LIGHT_COST ms, with changes no more than LIGHT_GAP ms apart, to bring it on; LIGHT_REST ms without
+ *  a change brings full detail back. */
+const LIGHT_CORNERS = 480 * 480, LIGHT_COST = 9, LIGHT_GAP = 80, LIGHT_REST = 400;
+
 /** From this many corners a mesh is flat-shaded (ShapeMesh.flat): 480 × 480 and finer. */
 const FLAT_FROM = 230_000;
 
