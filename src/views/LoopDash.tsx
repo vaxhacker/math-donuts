@@ -446,7 +446,8 @@ function LoopCork({ look }: { look: Look }) {
   const setLoopT = useStore((s) => s.setLoopT);
   const iNow = iAt(W, loopT);
   const ts = useMemo(() => W.f.map((f) => f * S.span), [W, S.span]);
-  const top = useMemo(() => corkTop([W.pairs]), [W]);
+  const terms = useFigureTerms('loop');
+  const top = useMemo(() => corkTop([W.pairs], terms), [W, terms]);
   const axis = useMemo(() => ({ min: 0, max: S.span, ticks: S.tAxis.xTicks, tick: S.tAxis.xTick, name: S.tAxis.xName }), [S]);
   const first = W.pairs[0]!, last = W.pairs[W.pairs.length - 1]!;
   const fail = W.isLoop && Math.hypot(first.x - last.x, first.y - last.y) > 1e-6;

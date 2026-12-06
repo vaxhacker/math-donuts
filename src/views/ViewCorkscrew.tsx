@@ -61,7 +61,9 @@ export function ViewCorkscrew({ axis, st }: { axis: Axis; st: CorkState }) {
   const cycles = cyclesAlong(shape, terms, axis);
   const ts = useMemo(() => Array.from(line.t), [line]);
   const sum = useMemo(() => toPairs(line.x, line.y), [line]);
-  const top = useMemo(() => corkTop([sum]), [sum]);
+  // (the scale is the list's, so it does not jump as the white dot moves; while a run is on the terms
+  // are the same amounts turned, so it holds there too)
+  const top = useMemo(() => corkTop([sum], terms), [sum, terms]);
   // (during a run, once for its terms: a run turns the amounts and keeps which numbers are in, SPEC 54)
   const running = useStore((s) => s.run !== null);
   const failKey = running ? terms.map((t) => `${t.n},${t.m},${lengthOf(t.amount) > 0 ? 1 : 0}`).join(' ') : terms;

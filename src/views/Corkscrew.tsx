@@ -531,13 +531,16 @@ export function CorkBox(props: CorkBoxProps) {
   );
 }
 
-/** Pair values to fit: the largest |x| or |y| over every trace drawn, rounded up a little. */
-export function corkTop(traces: Pair[][]): number {
+/** The corkscrew's value scale. Set by the list, not by the trace: the amounts' lengths added up are
+ *  the most a pair can be where every number is in step, so the scale stays the same while the white
+ *  dot moves, the loop changes or a run turns the phases, and changes only when an amount or a number
+ *  does. (On a shape where a wave grows past its amount the trace can be larger: then it is fitted.) */
+export function corkTop(traces: Pair[][], terms: readonly { amount: Pair }[] = []): number {
   let m = 0;
+  for (const t of terms) m += Math.hypot(t.amount.x, t.amount.y);
   for (const tr of traces) for (const p of tr) m = Math.max(m, Math.abs(p.x), Math.abs(p.y));
   const v = Math.max(m, 1e-6) * 1.05;
   const p10 = Math.pow(10, Math.floor(Math.log10(v)));
   for (const s of [1, 1.2, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10]) if (s * p10 >= v - 1e-12) return s * p10;
   return 10 * p10;
 }
-
