@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   SHAPES, SHAPE_IDS, storedPair, termPair, cis, mul, wrapPosition, joinFailures, SCENES,
   ringDistance, ringK, setSpreadNow, atCentre, spreadOffsets, spreadAngle, spreadField, spreadRange, spreadWalk,
-  spreadDefText, offsetText, SPREAD_WORDS, CROSS_DEG, SPHERE_TRUE_D, FAN_TRUE_D, dirOf, type Pair, type Term, type DotSpread,
+  spreadDefText, offsetText, joinedOffsets, SPREAD_WORDS, CROSS_DEG, SPHERE_TRUE_D, FAN_TRUE_D, dirOf, type Pair, type Term, type DotSpread,
 } from './index';
 import { termAt, patternFromFormula, plain, printPattern } from './formula';
 import { cyclesAlong } from './analyse';
@@ -264,6 +264,8 @@ describe('Cross on the 3D mesh (60.6)', () => {
             // point); Fan and Swirl from 30° of a and b away from the dot (every colour meets there)
             if (s.family === 'sphere' && d > SPHERE_TRUE_D) continue;
             if (turns && d < FAN_TRUE_D + 1) continue;
+            // (where the offsets are joined, every colour meets wherever both joined offsets are 0)
+            if (turns) { const o = joinedOffsets(s, spreadOffsets(s, p.u, p.v, c)); if (Math.hypot(o.a, o.b) < FAN_TRUE_D + 1) continue; }
             for (const axis of ['u', 'v'] as const) {
               const co = axis === 'u' ? s.u : s.v, span = co.max - co.min, h = span / 20000;
               const q = axis === 'u' ? { u: p.u + h, v: p.v } : { u: p.u, v: Math.min(co.max, p.v + h) };
@@ -278,6 +280,50 @@ describe('Cross on the 3D mesh (60.6)', () => {
       }
     });
   }
+});
+
+describe('offsets that join up on the far side (60.8)', () => {
+  it('Cross, Fan and Swirl have no jump anywhere on the donut, the horn torus and the tube', () => {
+    for (const id of ['donut', 'horn', 'tube'] as const) {
+      const s = SHAPES[id];
+      for (const dd of DOTS) {
+        const c = dotOn(id, dd);
+        for (const p of places(id, 14)) {
+          const j = joinedOffsets(s, spreadOffsets(s, p.u, p.v, c));
+          for (const axis of ['u', 'v'] as const) {
+            const co = axis === 'u' ? s.u : s.v, h = (co.max - co.min) / 20000;
+            if (axis === 'v' && !co.wraps && p.v + h > co.max) continue;
+            const q = axis === 'u' ? { u: p.u + h, v: p.v } : { u: p.u, v: p.v + h };
+            // a whole number of turns apart is the same place on the colour wheel for a whole number
+            const near = (sp: DotSpread, turns: boolean) => {
+              let dg = Math.abs(spreadAngle(sp, s, q.u, q.v, c) - spreadAngle(sp, s, p.u, p.v, c));
+              if (turns) dg = Math.min(dg, Math.abs(dg - 360));
+              return dg;
+            };
+            expect(near('cross', false), `${id} cross`).toBeLessThan(0.5);
+            // (every colour meets where both joined offsets are 0: not there)
+            if (Math.hypot(j.a, j.b) < 5) continue;
+            expect(near('fan', true), `${id} fan`).toBeLessThan(0.5);
+            expect(near('swirl', true), `${id} swirl`).toBeLessThan(0.5);
+          }
+        }
+      }
+    }
+  });
+  it('near the dot the joined offsets are the offsets, and elsewhere never larger', () => {
+    const s = SHAPES.donut, c = { u: 64, v: 108 };
+    const o = spreadOffsets(s, 66, 110, c), j = joinedOffsets(s, o);
+    expect(j.a).toBeCloseTo(o.a, 2);
+    expect(j.b).toBeCloseTo(o.b, 2);
+    for (const p of places('donut', 12)) {
+      const oo = spreadOffsets(s, p.u, p.v, c), jj = joinedOffsets(s, oo);
+      expect(Math.abs(jj.a)).toBeLessThanOrEqual(Math.abs(oo.a) + 1e-9);
+      expect(Math.abs(jj.b)).toBeLessThanOrEqual(Math.abs(oo.b) + 1e-9);
+    }
+    // nothing wraps on the sheet: the offsets as they are
+    const os = spreadOffsets(SHAPES.sheet, 0.8, 0.9, { u: 0.5, v: 0.5 });
+    expect(joinedOffsets(SHAPES.sheet, os)).toEqual(os);
+  });
 });
 
 describe('Cross in the store and its words (60.1, 60.4, 60.7)', () => {
@@ -315,10 +361,10 @@ describe('Cross in the store and its words (60.1, 60.4, 60.7)', () => {
     const d = SHAPES.donut, c = { u: 64, v: 108 };
     expect(spreadSay('stripes', d, c)).toEqual({ name: 'Stripes:', formula: 'angle = n × 64°' });
     expect(spreadSay('rings', d, c).formula).toBe(`angle = n × d; ${spreadDefText('rings', d, c)}`);
-    expect(spreadSay('cross', d, c)).toEqual({ name: 'Cross:', formula: 'angle = n × a × b ÷ 180°; a, b = A − 64°, 0.42·(B − 108°)' });
+    expect(spreadSay('cross', d, c)).toEqual({ name: 'Cross:', formula: 'angle = n × a × b ÷ 180°; a, b = 57.3°·sin(A − 64°), 24.1°·sin(B − 108°)' });
     expect(spreadSay('diamonds', d, c).formula).toBe('angle = n × (|a| + |b|); a, b = A − 64°, 0.42·(B − 108°)');
-    expect(spreadSay('fan', d, c).formula).toBe('angle = n × dir; dir = atan2(b, a); a, b = A − 64°, 0.42·(B − 108°)');
-    expect(spreadSay('swirl', d, c).formula).toBe('angle = n × (d + dir); dir = atan2(b, a); a, b = A − 64°, 0.42·(B − 108°)');
+    expect(spreadSay('fan', d, c).formula).toBe('angle = n × dir; a, b = 57.3°·sin(A − 64°), 24.1°·sin(B − 108°)');
+    expect(spreadSay('swirl', d, c).formula).toBe('angle = n × (d + dir); a, b = 57.3°·sin(A − 64°), 24.1°·sin(B − 108°)');
     // the column's slot is two lines of about 300 px: every new spread's line fits in 90 characters,
     // on every shape (Rings' own line is as it was)
     for (const id of SHAPE_IDS) for (const sp of ['diamonds', 'cross', 'fan', 'swirl'] as const) {
@@ -341,10 +387,12 @@ describe('Cross in the store and its words (60.1, 60.4, 60.7)', () => {
       const s = SHAPES[id], c = s.start;
       const t = offsetText(s, c);
       expect(t).toMatch(/^a = .*b = /);
-      expect(spreadDefText('cross', s, c)).toBe(t);
+      expect(spreadDefText('cross', s, c)).toBe(offsetText(s, c, true));
       expect(spreadDefText('rings', s, c)).toMatch(/^(d =|cos d =)/);
     }
     expect(offsetText(SHAPES.donut, { u: 64, v: 108 })).toBe('a = ΔA, b = 0.42·ΔB, ΔA = A − 64°, ΔB = B − 108°, the short way');
+    // Cross, Fan and Swirl read the offsets that wrap through a sine (SPEC 60.8)
+    expect(offsetText(SHAPES.donut, { u: 64, v: 108 }, true)).toBe('a = 57.3°·sin ΔA, b = 24.1°·sin ΔB, ΔA = A − 64°, ΔB = B − 108°');
     expect(offsetText(SHAPES.sheet, { u: 0.3, v: 0.6 })).toBe('a = 360°·Δacross, b = 360°·Δup, Δacross = across − 0.3, Δup = up − 0.6');
     expect(offsetText(SHAPES.disc, { u: 0, v: 0.5 })).toBe('a = 360°·(r·cos A − 0.5), b = 360°·(r·sin A − 0)');
   });

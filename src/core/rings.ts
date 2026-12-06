@@ -206,10 +206,41 @@ export function spreadOffsets(shape: ShapeLike, u: number, v: number, c: UV): AB
   }
 }
 
+/* ---------------- offsets that join up on the far side (SPEC 60.8) ----------------
+   Round a coordinate that wraps, an offset measured the short way jumps from +top to −top on the far
+   side from the dot, and so did Cross (a product of the offsets) and the direction of Fan and Swirl:
+   a hard edge across the shape. Those three read the offset through a sine instead,
+       joined(x) = (top ÷ π) × sin(π × x ÷ top),
+   which is x itself near the dot, has no jump anywhere and is 0 again on the far side. On the donut
+   family both offsets wrap; on the tube the first does. Rings and Diamonds never jumped (a length
+   and a sum of sizes) and keep the offsets as they are; so do the sheet, the disc and the sphere
+   (nothing wraps), and the Möbius strip (its far side changes sides as well). */
+const JOIN_DEG = 180 / Math.PI;
+/** The offsets as Cross, Fan and Swirl's direction read them. */
+export function joinedOffsets(shape: ShapeLike, o: AB): AB {
+  switch (shape.family) {
+    case 'donut': { const k = ringK(shape); return { a: JOIN_DEG * Math.sin(o.a * D), b: k * JOIN_DEG * Math.sin((o.b / k) * D) }; }
+    case 'tube': return { a: JOIN_DEG * Math.sin(o.a * D), b: o.b };
+    default: return o;
+  }
+}
+/** Whether the offsets are joined on this shape (the words say so). */
+export const joinsFar = (family: ShapeFamily): boolean => family === 'donut' || family === 'tube';
+/** The largest the joined offsets can be. */
+function joinedTops(shape: ShapeLike): AB {
+  const t = offsetTops(shape);
+  switch (shape.family) {
+    case 'donut': return { a: t.a / Math.PI, b: t.b / Math.PI };
+    case 'tube': return { a: t.a / Math.PI, b: t.b };
+    default: return t;
+  }
+}
+
 /** One spread's rule: g from the offsets; the least and most g can be on a shape (from any white
  *  dot); and the most g changes over the whole of each coordinate at its fastest. */
 interface Rule {
-  g: (a: number, b: number) => number;
+  /** g from the offsets a and b, and from the joined offsets ja and jb (the same where nothing joins). */
+  g: (a: number, b: number, ja: number, jb: number) => number;
   range: (shape: ShapeLike) => { lo: number; hi: number };
   walk: (shape: ShapeLike) => { u: number; v: number };
 }
@@ -239,16 +270,17 @@ const RULES: Record<DotSpread, Rule> = {
     walk: (s) => ringWalk(s),
   },
   cross: {
-    g: (a, b) => (a * b) / CROSS_DEG,
+    g: (_a, _b, ja, jb) => (ja * jb) / CROSS_DEG,
     // |a × b| ≤ (a² + b²) ÷ 2 as well, which is tighter on the disc and the sphere
     range: (s) => {
-      const t = offsetTops(s), top = ringTop(s);
+      const t = joinedTops(s), top = ringTop(s);
       const hi = Math.min(t.a * t.b, (top * top) / 2) / CROSS_DEG;
       return { lo: -hi, hi };
     },
     // g changes along a coordinate as fast as b times the change of a plus a times the change of b
     walk: (s) => {
-      const k = ringK(s), t = offsetTops(s);
+      // (a joined offset never changes faster than the offset itself)
+      const k = ringK(s), t = joinedTops(s);
       switch (s.family) {
         case 'donut': return { u: (360 * t.b) / CROSS_DEG, v: (360 * k * t.a) / CROSS_DEG };
         case 'tube': case 'strip': return { u: (360 * t.b) / CROSS_DEG, v: (k * t.a) / CROSS_DEG };
@@ -277,7 +309,7 @@ const RULES: Record<DotSpread, Rule> = {
       : s.family === 'sphere' ? scaleWalk(ringWalk(s), sphereRate('diamonds')) : ringWalk(s)),
   },
   fan: {
-    g: (a, b) => dirOf(a, b),
+    g: (_a, _b, ja, jb) => dirOf(ja, jb),
     range: () => ({ lo: 0, hi: 360 }),
     // dir changes by 360° once round a circle of radius ρ (in degrees of a and b): 180/π ÷ ρ for each
     // degree walked, without end at the dot (every colour meets there, SPEC 60.3). The mesh is sized
@@ -285,10 +317,11 @@ const RULES: Record<DotSpread, Rule> = {
     walk: (s) => scaleWalk(ringWalk(s), s.family === 'sphere' ? sphereRate('fan') : FAN_RATE),
   },
   swirl: {
-    g: (a, b) => Math.hypot(a, b) + dirOf(a, b),
+    g: (a, b, ja, jb) => Math.hypot(a, b) + dirOf(ja, jb),
     range: (s) => ({ lo: 0, hi: ringTop(s) + 360 }),
     // d changes outward, dir across: together at most √(1 + rate of dir²)
-    walk: (s) => scaleWalk(ringWalk(s), s.family === 'sphere' ? sphereRate('swirl') : Math.hypot(1, FAN_RATE)),
+    // (where the offsets are joined, dir no longer changes squarely across d: the two add)
+    walk: (s) => scaleWalk(ringWalk(s), s.family === 'sphere' ? sphereRate('swirl') : joinsFar(s.family) ? 1 + FAN_RATE : Math.hypot(1, FAN_RATE)),
   },
 };
 
@@ -326,8 +359,8 @@ function sphereRate(spread: 'diamonds' | 'fan' | 'swirl'): number {
 /** g at the place (u, v) for a spread, from the centre c, in degrees. Rings is ringDistance itself. */
 export function spreadAngle(spread: DotSpread, shape: ShapeLike, u: number, v: number, c: UV): number {
   if (spread === 'rings') return ringDistance(shape, u, v, c);
-  const o = spreadOffsets(shape, u, v, c);
-  return RULES[spread].g(o.a, o.b);
+  const o = spreadOffsets(shape, u, v, c), j = joinedOffsets(shape, o);
+  return RULES[spread].g(o.a, o.b, j.a, j.b);
 }
 
 /** The least and most g can be on the shape, from any white dot. */
@@ -348,10 +381,10 @@ export function spreadField(spread: DotSpread, shape: ShapeLike, us: ArrayLike<n
   const put = (k: number, x: number) => { out[k] = x; if (x < lo) lo = x; if (x > hi) hi = x; };
   switch (shape.family) {
     case 'donut': case 'tube': case 'sheet': {
-      const a = new Float64Array(W), b = new Float64Array(H);
-      for (let i = 0; i < W; i++) a[i] = spreadOffsets(shape, us[i]!, c.v, c).a;
-      for (let j = 0; j < H; j++) b[j] = spreadOffsets(shape, c.u, vs[j]!, c).b;
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) put(j * W + i, g(a[i]!, b[j]!));
+      const a = new Float64Array(W), b = new Float64Array(H), ja = new Float64Array(W), jb = new Float64Array(H);
+      for (let i = 0; i < W; i++) { a[i] = spreadOffsets(shape, us[i]!, c.v, c).a; ja[i] = joinedOffsets(shape, { a: a[i]!, b: 0 }).a; }
+      for (let j = 0; j < H; j++) { b[j] = spreadOffsets(shape, c.u, vs[j]!, c).b; jb[j] = joinedOffsets(shape, { a: 0, b: b[j]! }).b; }
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) put(j * W + i, g(a[i]!, b[j]!, ja[i]!, jb[j]!));
       break;
     }
     case 'disc': {
@@ -360,7 +393,7 @@ export function spreadField(spread: DotSpread, shape: ShapeLike, us: ArrayLike<n
       for (let i = 0; i < W; i++) { cs[i] = Math.cos(us[i]! * D); sn[i] = Math.sin(us[i]! * D); }
       for (let j = 0; j < H; j++) {
         const r = vs[j]!;
-        for (let i = 0; i < W; i++) put(j * W + i, g(360 * (r * cs[i]! - x0), 360 * (r * sn[i]! - y0)));
+        for (let i = 0; i < W; i++) { const a = 360 * (r * cs[i]! - x0), b = 360 * (r * sn[i]! - y0); put(j * W + i, g(a, b, a, b)); }
       }
       break;
     }
@@ -379,13 +412,14 @@ export function spreadField(spread: DotSpread, shape: ShapeLike, us: ArrayLike<n
           const d = (2 * Math.asin(Math.min(1, Math.sqrt(hT2 + w * hA[i]!)))) / D;
           const e = sA[i]! * sT, n = s0 * cT - c0 * sT * cA[i]!;
           const h = Math.hypot(e, n);
-          put(j * W + i, h > 0 ? g((d * e) / h, (d * n) / h) : g(0, d));
+          const a = h > 0 ? (d * e) / h : 0, b = h > 0 ? (d * n) / h : d;
+          put(j * W + i, g(a, b, a, b));
         }
       }
       break;
     }
     case 'strip': {
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = spreadOffsets(shape, us[i]!, vs[j]!, c); put(j * W + i, g(o.a, o.b)); }
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = spreadOffsets(shape, us[i]!, vs[j]!, c); put(j * W + i, g(o.a, o.b, o.a, o.b)); }
       break;
     }
   }
@@ -447,10 +481,12 @@ const minus = (x: number): string => (x < 0 ? `+ ${fmtNum(-x)}` : `− ${fmtNum(
 
 /** a and b written with the white dot's numbers in: "a = ΔA, b = 0.42·ΔB, ΔA = A − 64°, ΔB = B − 108°,
  *  the short way". */
-export function offsetText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
+export function offsetText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV, joined = false): string {
   const cu = fmtCoord(c.u, shape.u.unit), cv = fmtCoord(c.v, shape.v.unit);
   const U = shape.u.short, V = shape.v.short;
   const deltas = `Δ${U} = ${U} − ${cu}, Δ${V} = ${V} − ${cv}`;
+  // (the joined offsets, as Cross, Fan and Swirl read them: a sine needs no "the short way")
+  if (joined && joinsFar(shape.family)) return `${joinedText(shape)}, ${deltas}`;
   switch (shape.family) {
     case 'donut': return `a = Δ${U}, b = ${fmtNum(ringK(shape), 2)}·Δ${V}, ${deltas}, the short way`;
     case 'tube': return `a = Δ${U} the short way, b = ${fmtNum(ringK(shape), 0)}°·Δ${V}, ${deltas}`;
@@ -462,6 +498,13 @@ export function offsetText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 
     case 'sphere': return `a = d·cos dir, b = d·sin dir, dir the direction from the dot (0° the way ${shape.u.short} grows, 90° to the north pole), ${ringDText(shape, c)}`;
     case 'strip': return `a = Δ${U}, b = ${fmtNum(ringK(shape), 1)}°·Δ${V}, ${deltas}, or once round`;
   }
+}
+
+/** The joined offsets written out: "a = 57.3°·sin ΔA, b = 24.1°·sin ΔB" (SPEC 60.8). */
+function joinedText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>): string {
+  const U = shape.u.short, V = shape.v.short, k = ringK(shape);
+  const a = `a = ${fmtNum(JOIN_DEG, 1)}°·sin Δ${U}`;
+  return shape.family === 'donut' ? `${a}, b = ${fmtNum(k * JOIN_DEG, 1)}°·sin Δ${V}` : `${a}, b = ${fmtNum(k, 0)}°·Δ${V}`;
 }
 
 /** The words of each spread round the white dot, in one place (SPEC 60.7). The buttons' labels are
@@ -492,9 +535,9 @@ const crossSeam = (family: ShapeFamily): string => {
   switch (family) {
     case 'sheet': case 'disc': return 'the number put in; nothing wraps here, so the bands have no seam';
     case 'sphere': return 'the number put in; the bands meet with a jump only at the place opposite the white dot';
-    case 'donut': return 'the number put in; on the far side from the white dot a and b jump from 180° to −180° and the bands meet there with a jump';
+    case 'donut': return 'the number put in; a and b are 0 again on the far side from the white dot, so the bands join up all the way round';
     case 'strip': return 'the number put in; on the far side from the white dot a jumps from 180° to −180°, b changes sides, and the bands meet there with a jump';
-    case 'tube': return 'the number put in; on the far side from the white dot a jumps from 180° to −180° and the bands meet there with a jump';
+    case 'tube': return 'the number put in; a is 0 again on the far side from the white dot, so the bands join up all the way round';
   }
 };
 
@@ -548,7 +591,9 @@ function fanSeam(family: ShapeFamily): string {
   switch (family) {
     case 'sheet': case 'disc': return base;
     case 'sphere': return `${base}; another jump at the place opposite the dot`;
-    case 'donut': case 'tube': case 'strip': return `${base}; another jump on the far side from the dot`;
+    case 'donut': return `${base}; and at three more places on the far side`;
+    case 'tube': return `${base}; and at the place opposite the dot`;
+    case 'strip': return `${base}; another jump on the far side from the dot`;
   }
 }
 
@@ -556,16 +601,20 @@ function fanSeam(family: ShapeFamily): string {
 export function spreadDefText(spread: DotSpread, shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
   if (spread === 'rings') return ringDText(shape, c);
   // (on the sphere a and b are written with d and dir already)
-  if (spread === 'fan' && shape.family !== 'sphere') return `${DIR_TEXT}; ${offsetText(shape, c)}`;
+  if (spread === 'fan' && shape.family !== 'sphere') return `${DIR_TEXT}; ${offsetText(shape, c, true)}`;
+  // (where the offsets are joined, d is still the true distance, written out with the same Δs)
+  if (spread === 'swirl' && joinsFar(shape.family)) return `${ringDText(shape, c)}; ${DIR_TEXT}, ${joinedText(shape)}`;
   if (spread === 'swirl' && shape.family !== 'sphere') return `d = √(a² + b²), ${DIR_TEXT}; ${offsetText(shape, c)}`;
-  return offsetText(shape, c);
+  return offsetText(shape, c, spread === 'cross');
 }
 
 /** a and b in the fewest words, with the dot's numbers in, for the list's slot (a box of two lines;
  *  the maths box writes them out in full): "a = A − 64°, b = 0.42·(B − 108°)". */
-export function offsetShort(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
+export function offsetShort(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV, joined = false): string {
   const cu = fmtCoord(c.u, shape.u.unit), cv = fmtCoord(c.v, shape.v.unit);
   const U = shape.u.short, V = shape.v.short;
+  if (joined && shape.family === 'donut') return `a, b = ${fmtNum(JOIN_DEG, 1)}°·sin(${U} − ${cu}), ${fmtNum(ringK(shape) * JOIN_DEG, 1)}°·sin(${V} − ${cv})`;
+  if (joined && shape.family === 'tube') return `a, b = ${fmtNum(JOIN_DEG, 1)}°·sin(${U} − ${cu}), ${fmtNum(ringK(shape), 0)}°·(${V} − ${cv})`;
   switch (shape.family) {
     case 'donut': return `a, b = ${U} − ${cu}, ${fmtNum(ringK(shape), 2)}·(${V} − ${cv})`;
     case 'tube': return `a, b = ${U} − ${cu}, ${fmtNum(ringK(shape), 0)}°·(${V} − ${cv})`;
@@ -583,9 +632,10 @@ export function offsetShort(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' |
  *  (Rings: d written out as it always was). On the sphere a and b are written from d and dir. */
 export function spreadSlotText(spread: DotSpread, shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
   if (spread === 'rings') return ringDText(shape, c);
-  const ab = offsetShort(shape, c);
+  const ab = offsetShort(shape, c, spread !== 'diamonds');
   // (on the disc family the line has room for a and b only: dir is written out in the formula bar)
-  if (shape.family !== 'sphere' && shape.family !== 'disc' && (spread === 'fan' || spread === 'swirl')) return `dir = atan2(b, a); ${ab}`;
+  // (nor where the offsets are joined: their sines take the room)
+  if (shape.family !== 'sphere' && shape.family !== 'disc' && !joinsFar(shape.family) && (spread === 'fan' || spread === 'swirl')) return `dir = atan2(b, a); ${ab}`;
   return ab;
 }
 
