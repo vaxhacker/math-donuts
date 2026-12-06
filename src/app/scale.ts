@@ -86,7 +86,12 @@ export function mountShell(fallback: () => void): boolean {
     root.style.background = '';
     fallback();
   }, 6000);
-  frame.src = location.href;
+  // The frame's address carries the outer document's own date, so the browser cannot show an older
+  // copy of the page from its cache inside a newer shell (a server may let it keep a copy for minutes:
+  // on a reload the outer document is asked for again, a frame made by script is not).
+  const inner = new URL(location.href);
+  inner.searchParams.set('v', document.lastModified.replace(/\D/g, ''));
+  frame.src = inner.href;
   document.body.appendChild(frame);
   return true;
 }

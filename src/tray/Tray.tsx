@@ -932,14 +932,17 @@ function ListPanel() {
   // (one box for the pair: its left half does one step, its right half keeps doing it, in words)
   const withRun = (id: 'shift' | 'smear') => <span className="op-pair">{opButton(id)}{runButton(id)}</span>;
   const line = (part: RowPart): ReactNode => <span className="ops-l">{ROW_PART_WORDS[part]}</span>;
-  const count = `${terms.length} number${terms.length === 1 ? '' : 's'}`;
+  const countFull = `${terms.length} number${terms.length === 1 ? '' : 's'}`;
+  // a long shape name ("horn torus", "inverted saddle") takes the title bar's room: the count is then
+  // the figure alone, so the name is never cut
+  const count = shape.noun.length <= 6 ? countFull : String(terms.length);
   const where = laneWords(shape, spread);
 
   return (
     <section className="panel tray-list" aria-label={`In the ${shape.noun}`} data-spread={spread}>
       <header className="panel-head">
         <h2 className="panel-title" title={`In the ${shape.noun}`}>In the {shape.noun}</h2>
-        <span className="tray-count">{count}</span>
+        <span className="tray-count" title={countFull}>{count}</span>
         <div className="panel-tools">
           {/* Undo takes back the last change to the list, whatever it was (a number in or out, an
               amount, a start, a button under the list, All out). Always there; off while there is
