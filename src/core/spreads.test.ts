@@ -310,6 +310,30 @@ describe('offsets that join up on the far side (60.8)', () => {
       }
     }
   });
+  it('and no crease either: the slope of g does not change suddenly anywhere away from the meeting places', () => {
+    for (const id of ['donut', 'horn', 'tube'] as const) {
+      const s = SHAPES[id];
+      for (const dd of DOTS) {
+        const c = dotOn(id, dd);
+        for (const p of places(id, 16)) {
+          const j = joinedOffsets(s, spreadOffsets(s, p.u, p.v, c));
+          if (Math.hypot(j.a, j.b) < 20) continue;
+          for (const axis of ['u', 'v'] as const) {
+            const co = axis === 'u' ? s.u : s.v, h = (co.max - co.min) / 2000;
+            if (axis === 'v' && !co.wraps && (p.v + h > co.max || p.v - h < co.min)) continue;
+            const at = (k: number) => (axis === 'u' ? { u: p.u + k * h, v: p.v } : { u: p.u, v: p.v + k * h });
+            for (const sp of ['cross', 'fan', 'swirl'] as DotSpread[]) {
+              const g = (k: number) => { const q = at(k); return spreadAngle(sp, s, q.u, q.v, c); };
+              // (a whole turn apart is the same place on the colour wheel)
+              let bend = Math.abs(g(1) - 2 * g(0) + g(-1)) % 360;
+              bend = Math.min(bend, 360 - bend);
+              expect(bend, `${id} ${sp} along ${axis} at ${p.u}, ${p.v}`).toBeLessThan(0.05);
+            }
+          }
+        }
+      }
+    }
+  });
   it('near the dot the joined offsets are the offsets, and elsewhere never larger', () => {
     const s = SHAPES.donut, c = { u: 64, v: 108 };
     const o = spreadOffsets(s, 66, 110, c), j = joinedOffsets(s, o);

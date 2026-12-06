@@ -213,7 +213,7 @@ export function spreadOffsets(shape: ShapeLike, u: number, v: number, c: UV): AB
        joined(x) = (top ÷ π) × sin(π × x ÷ top),
    which is x itself near the dot, has no jump anywhere and is 0 again on the far side. On the donut
    family both offsets wrap; on the tube the first does. Rings and Diamonds never jumped (a length
-   and a sum of sizes) and keep the offsets as they are; so do the sheet, the disc and the sphere
+   and a sum of sizes) and keep the offsets as they are (Swirl's d is the length of the joined ones); so do the sheet, the disc and the sphere
    (nothing wraps), and the Möbius strip (its far side changes sides as well). */
 const JOIN_DEG = 180 / Math.PI;
 /** The offsets as Cross, Fan and Swirl's direction read them. */
@@ -317,8 +317,10 @@ const RULES: Record<DotSpread, Rule> = {
     walk: (s) => scaleWalk(ringWalk(s), s.family === 'sphere' ? sphereRate('fan') : FAN_RATE),
   },
   swirl: {
-    g: (a, b, ja, jb) => Math.hypot(a, b) + dirOf(ja, jb),
-    range: (s) => ({ lo: 0, hi: ringTop(s) + 360 }),
+    // (d is the length of the joined offsets: where they are joined the true distance has a crease
+    // on the far side, and the arms bent sharply along it)
+    g: (_a, _b, ja, jb) => Math.hypot(ja, jb) + dirOf(ja, jb),
+    range: (s) => { const t = joinedTops(s); return { lo: 0, hi: (joinsFar(s.family) ? Math.hypot(t.a, t.b) : ringTop(s)) + 360 }; },
     // d changes outward, dir across: together at most √(1 + rate of dir²)
     // (where the offsets are joined, dir no longer changes squarely across d: the two add)
     walk: (s) => scaleWalk(ringWalk(s), s.family === 'sphere' ? sphereRate('swirl') : joinsFar(s.family) ? 1 + FAN_RATE : Math.hypot(1, FAN_RATE)),
@@ -602,9 +604,7 @@ export function spreadDefText(spread: DotSpread, shape: Pick<Shape, 'id' | 'fami
   if (spread === 'rings') return ringDText(shape, c);
   // (on the sphere a and b are written with d and dir already)
   if (spread === 'fan' && shape.family !== 'sphere') return `${DIR_TEXT}; ${offsetText(shape, c, true)}`;
-  // (where the offsets are joined, d is still the true distance, written out with the same Δs)
-  if (spread === 'swirl' && joinsFar(shape.family)) return `${ringDText(shape, c)}; ${DIR_TEXT}, ${joinedText(shape)}`;
-  if (spread === 'swirl' && shape.family !== 'sphere') return `d = √(a² + b²), ${DIR_TEXT}; ${offsetText(shape, c)}`;
+  if (spread === 'swirl' && shape.family !== 'sphere') return `d = √(a² + b²), ${DIR_TEXT}; ${offsetText(shape, c, true)}`;
   return offsetText(shape, c, spread === 'cross');
 }
 
