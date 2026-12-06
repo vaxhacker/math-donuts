@@ -107,3 +107,24 @@ export function reliefPush(shapeId: ShapeId, size: number, value: number): numbe
   const lim = RELIEF_LIMIT[shapeId];
   return lim * Math.tanh((size * RELIEF_STEP * value) / lim);
 }
+
+/* The same push for every corner of the mesh, on every step of a run: tanh from a table (4096 steps
+   up to 6, straight lines between; off by less than 3 in ten million, far under a pixel). Math.tanh
+   itself was the largest single cost of a step with relief on the finest mesh. */
+export const TANH_TOP = 6, TANH_STEPS = 4096;
+export const TANH_TABLE = (() => {
+  const t = new Float64Array(TANH_STEPS + 2);
+  for (let i = 0; i < t.length; i++) t[i] = Math.tanh((i * TANH_TOP) / TANH_STEPS);
+  return t;
+})();
+export function tanhFast(x: number): number {
+  const a = x < 0 ? -x : x;
+  if (!(a < TANH_TOP)) return x < 0 ? -1 : x > 0 ? 1 : x;
+  const f = a * (TANH_STEPS / TANH_TOP), i = f | 0;
+  const v = TANH_TABLE[i]! + (TANH_TABLE[i + 1]! - TANH_TABLE[i]!) * (f - i);
+  return x < 0 ? -v : v;
+}
+/** reliefPush for the mesh's own loops (see TANH_TABLE). */
+export function reliefPushFast(lim: number, size: number, value: number): number {
+  return lim * tanhFast((size * RELIEF_STEP * value) / lim);
+}

@@ -114,7 +114,7 @@ const SIDE = 322;
 const D2R = Math.PI / 180;
 // the relief rule (the limit, the step, the value and the push) is in relief.ts: one place for the
 // engine and for the maths box that writes it out (SPEC.md sections 32 and 33.2)
-import { RELIEF_LIMIT, reliefValue, reliefPush, reliefHeld, RELIEF_AXIS_HOLD } from './relief';
+import { RELIEF_LIMIT, RELIEF_STEP, RELIEF_HOLD, TANH_TABLE, TANH_TOP, TANH_STEPS, reliefValue, reliefPush, reliefPushFast, reliefHeld, RELIEF_AXIS_HOLD } from './relief';
 import { standWall, wallMeshSegs, wallValues } from './wall';
 /** SPEC 55.1: relief Direction's wall stood upright on the 0° line (false: the first cut's steep cells). */
 const WALL_UPRIGHT = true;
@@ -322,6 +322,10 @@ interface ShapeMesh {
   baseN: Float32Array;
   geom: THREE.BufferGeometry;
   pos: Float32Array; nrm: Float32Array;
+  /** The finest meshes are lit from the surface as drawn (flat shading: each little face's own slope,
+   *  worked out on the graphics card), so with relief on the normals are not worked out and sent again
+   *  for every corner on every step, only along the mesh lines, which sit just off the surface. */
+  flat: boolean;
   /** The paint is a picture with one texel per grid corner, one per paint (QUAD_PAINTS order), each
    *  on its own mesh sharing the one geometry. Drawn with mipmaps and anisotropic filtering, so where
    *  stripes are finer than the screen (the far edge seen side-on, a small window) the graphics card
@@ -1040,6 +1044,8 @@ export class ShapeEngine {
     const W1 = NU + 1;
     /** Corners drawn: the grid, or for a band both faces and the rim (four per column). */
     const drawn = band ? 2 * count + 4 * W1 : count;
+    // (the finest meshes: flat shading, see ShapeMesh.flat; a band has two faces with normals of their own)
+    const flat = !band && count >= FLAT_FROM;
     const us = new Float64Array(NU + 1), vs = new Float64Array(NV + 1);
     for (let i = 0; i <= NU; i++) us[i] = shape.u.min + ((shape.u.max - shape.u.min) * i) / NU;
     for (let j = 0; j <= NV; j++) vs[j] = shape.v.min + ((shape.v.max - shape.v.min) * j) / NV;
@@ -1158,13 +1164,13 @@ export class ShapeEngine {
       t.needsUpdate = true;
       texData.push(data); texs.push(t);
       mats.push(new THREE.MeshLambertMaterial({
-        map: t, side: THREE.DoubleSide,
+        map: t, side: THREE.DoubleSide, flatShading: flat,
         polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       }));
     }
     // the fifth: a plain pale surface, for the multiplicity lines to be laid on (SPEC 27.1)
     mats.push(new THREE.MeshLambertMaterial({
-      color: new THREE.Color('#e4e4e0'), side: THREE.DoubleSide,
+      color: new THREE.Color('#e4e4e0'), side: THREE.DoubleSide, flatShading: flat,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }));
     const meshes = mats.map((mt) => new THREE.Mesh(geom, mt));
@@ -1227,7 +1233,7 @@ export class ShapeEngine {
     const negN = band ? new Float32Array(count * 3) : none;
     for (let q = 0; q < negN.length; q++) negN[q] = -baseN[q]!;
     this.sm = {
-      id, shape, NU, NV, count, us, vs, base, baseN, geom, pos, nrm, texData, texs, mats, meshes,
+      id, shape, NU, NV, count, us, vs, base, baseN, geom, pos, nrm, flat, texData, texs, mats, meshes,
       sx: new Float32Array(count), sy: new Float32Array(count), scratch: makeScratch(), ring: makeRingScratch(), picU, picV,
       lineCols: every(shape.u, NU), lineRows: every(shape.v, NV), box,
       band, negN, push: band ? new Float32Array(count) : none,
@@ -1290,18 +1296,22 @@ export class ShapeEngine {
     let maxAbsX = 0, maxAbsY = 0, maxLen = 0;
     let maxD = 0; // the most any point is pushed (for the bounding sphere below)
     const nRange = rowsSame ? W1 : count;
+    // (the largest length from the largest length squared: one square root, not one a corner)
+    let maxLen2 = 0;
     for (let k = 0; k < nRange; k++) {
       const x = sx[k]!, y = sy[k]!;
-      const len = Math.sqrt(x * x + y * y);
-      if (Math.abs(x) > maxAbsX) maxAbsX = Math.abs(x);
-      if (Math.abs(y) > maxAbsY) maxAbsY = Math.abs(y);
-      if (len > maxLen) maxLen = len;
+      const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, l2 = x * x + y * y;
+      if (ax > maxAbsX) maxAbsX = ax;
+      if (ay > maxAbsY) maxAbsY = ay;
+      if (l2 > maxLen2) maxLen2 = l2;
     }
+    maxLen = Math.sqrt(maxLen2);
     if (sm.band && rel) {
       // The Möbius strip (SPEC 32): it has no up, so the surface is pushed out both ways by the same
       // amount, a band 2 × push thick. One push per position, used by both faces.
       const push = sm.push;
-      for (let k = 0; k < count; k++) push[k] = Math.abs(reliefPush(s.shapeId, s.reliefSize, reliefValue(s.shapeId, rel, sx[k]!, sy[k]!, maxLen)));
+      const limB = RELIEF_LIMIT[s.shapeId];
+      for (let k = 0; k < count; k++) push[k] = Math.abs(reliefPushFast(limB, s.reliefSize, reliefValue(s.shapeId, rel, sx[k]!, sy[k]!, maxLen)));
       // The last column and the first column, mirrored, are the same positions. Where they hold the
       // same value (everything that joins up) the two pushes are made equal to the last bit, so the
       // faces meet exactly; where they do not (2.3), the step is kept: that seam is true.
@@ -1330,12 +1340,34 @@ export class ShapeEngine {
       bandNormals(pos, nrm, NU, NV, sm.shape.outward);
     } else {
       const held = RELIEF_AXIS_HOLD[s.shapeId];
+      const lim = RELIEF_LIMIT[s.shapeId];
       // (relief Direction: each point's value kept for the upright wall, SPEC 55.1)
       const wv = rel === 'direction' && WALL_UPRIGHT ? wallValues(count) : null;
-      for (let k = 0; rel && amt !== 0 && k < count; k++) {
+      // The usual case (relief x, y or length on a shape with no hold near an axis), written out in
+      // one loop with no calls: the same rule as reliefValue and reliefPush (relief.ts), tanh from its
+      // table. A run with relief on the finest mesh does this for 900,000 corners on every step.
+      const plain = !!rel && amt !== 0 && rel !== 'direction' && !held;
+      if (plain) {
+        const K = (s.reliefSize * RELIEF_STEP) / lim, F = TANH_STEPS / TANH_TOP, T = TANH_TABLE;
+        const mode = rel === 'x' ? 0 : rel === 'y' ? 1 : 2;
+        for (let k = 0, q = 0; k < count; k++, q += 3) {
+          const x = sx[k]!, y = sy[k]!;
+          let val = mode === 0 ? x : mode === 1 ? y : Math.sqrt(x * x + y * y) - 1;
+          if (val > RELIEF_HOLD) val = RELIEF_HOLD; else if (val < -RELIEF_HOLD) val = -RELIEF_HOLD;
+          const a0 = K * val, a = a0 < 0 ? -a0 : a0;
+          let t = 1;
+          if (a < TANH_TOP) { const f = a * F, i = f | 0; t = T[i]! + (T[i + 1]! - T[i]!) * (f - i); }
+          const m = lim * t, d = a0 < 0 ? -m : m;
+          if (m > maxD) maxD = m;
+          pos[q] = base[q]! + baseN[q]! * d;
+          pos[q + 1] = base[q + 1]! + baseN[q + 1]! * d;
+          pos[q + 2] = base[q + 2]! + baseN[q + 2]! * d;
+        }
+      }
+      for (let k = 0; !plain && rel && amt !== 0 && k < count; k++) {
         const val = reliefValue(s.shapeId, rel, sx[k]!, sy[k]!, maxLen);
         if (wv) wv[k] = val;
-        let d = reliefPush(s.shapeId, s.reliefSize, val);
+        let d = reliefPushFast(lim, s.reliefSize, val);
         // held near the conoids' pole and the horn torus's point (relief.ts, SPEC 44.2)
         if (held) d = reliefHeld(s.shapeId, d, Math.hypot(base[k * 3]!, base[k * 3 + 1]!));
         if (d > maxD) maxD = d; else if (-d > maxD) maxD = -d;
@@ -1358,7 +1390,10 @@ export class ShapeEngine {
     // to the graphics card again) unless relief was on before.
     const moved = amt !== 0 || this.lastAmt !== 0;
     if (amt === 0 && this.lastAmt !== 0) { pos.set(base); nrm.set(baseN); }
-    else if (amt !== 0 && !sm.band) gridNormals(pos, nrm, NU, NV, sm.shape, true);
+    else if (amt !== 0 && !sm.band) {
+      if (sm.flat) lineNormals(pos, nrm, NU, NV, sm.shape, sm.lineCols, sm.lineRows);
+      else gridNormals(pos, nrm, NU, NV, sm.shape, true);
+    }
     this.lastAmt = amt;
 
     // 3. paint, from the colour maps the colour bar shows
@@ -1380,7 +1415,7 @@ export class ShapeEngine {
     const g = sm.geom;
     if (moved || !g.boundingSphere) {
       (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-      (g.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;
+      if (!sm.flat) (g.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;
       // with relief, a sphere round the true shape grown by the most any point moved holds the whole
       // surface (no pass over every point, which a run with relief would make every step); the
       // upright wall (relief Direction) can stand further out, so it is measured
@@ -2970,6 +3005,35 @@ function gridIndex(NU: number, NV: number, step: number, outward: 1 | -1): Uint3
  *  straight toward the axis, from every side), or the few places on a conoid's pole where the line
  *  turns round. Each such corner then takes the normal of its neighbours along the other coordinate
  *  (the same angle, one step either side), which is the up the surface has as it comes in. */
+/** From this many corners a mesh is flat-shaded (ShapeMesh.flat): 480 × 480 and finer. */
+const FLAT_FROM = 230_000;
+
+/** gridNormals for the corners on the mesh lines only (every corner of the given columns and rows):
+ *  all a flat-shaded mesh needs, since only its lines use the normals (to sit just off the surface).
+ *  One-sided at an edge that does not wrap; a corner with no slope keeps the normal it had. */
+function lineNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, cols: readonly number[], rows: readonly number[]) {
+  const W = NU + 1;
+  const wu = shape.u.wraps && shape.family !== 'strip', wv = shape.v.wraps;
+  const sign = shape.outward;
+  const one = (i: number, j: number) => {
+    let jp = j + 1, jm = j - 1;
+    if (wv) { if (j === 0) jm = NV - 1; if (j === NV) jp = 1; } else { if (j === 0) jm = 0; if (j === NV) jp = NV; }
+    let ip = j * W + i + 1, im = j * W + i - 1;
+    if (wu) { if (i === 0) im = j * W + NU - 1; if (i === NU) ip = j * W + 1; }
+    else { if (i === 0) im = j * W; if (i === NU) ip = j * W + NU; }
+    const a = ip * 3, b = im * 3, c = (jp * W + i) * 3, d = (jm * W + i) * 3;
+    const ux = P[a]! - P[b]!, uy = P[a + 1]! - P[b + 1]!, uz = P[a + 2]! - P[b + 2]!;
+    const vx = P[c]! - P[d]!, vy = P[c + 1]! - P[d + 1]!, vz = P[c + 2]! - P[d + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (len < 1e-12) return;
+    const k = (j * W + i) * 3, f = sign / len;
+    N[k] = nx * f; N[k + 1] = ny * f; N[k + 2] = nz * f;
+  };
+  for (const i of cols) for (let j = 0; j <= NV; j++) one(i, j);
+  for (const j of rows) for (let i = 0; i <= NU; i++) one(i, j);
+}
+
 function gridNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, relief = false) {
   const W = NU + 1;
   const strip = shape.family === 'strip';
