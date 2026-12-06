@@ -329,6 +329,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
           points={points}
           paths={paths}
           onDrag={onDrag}
+          grab={constant ? undefined : 'tip'}
           liveRef={liveDraw}
           ariaLabel={`Graph paper: each term's arrow at ${which}, laid tip to tail, ending at the stored pair ${fmtPair(tp)}; the faint path is where the tip goes, ${trip}.`}
         />

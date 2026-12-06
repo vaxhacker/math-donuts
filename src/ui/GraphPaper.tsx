@@ -102,6 +102,9 @@ export interface GraphPaperProps {
   /** A second, smaller line under the title. */
   note?: string;
   onDrag?: (id: string, to: Pair) => void;
+  /** The id of a draggable point that a press anywhere on the paper takes hold of: the press and the
+   *  drag that follows report through onDrag as if the point itself had been grabbed. */
+  grab?: string;
   onHover?: (at: Pair | null) => void;
   /** What the picture shows, for screen readers. */
   ariaLabel: string;
@@ -395,7 +398,7 @@ const pairSig = (p?: Pair) => (p ? `${n6(p.x)},${n6(p.y)}` : '');
 /* ---------- the component ---------- */
 
 export function GraphPaper(props: GraphPaperProps): JSX.Element {
-  const { extent: rawExtent, unitCircle, protractor, triangle, title, note, onDrag, onHover, ariaLabel, className } = props;
+  const { extent: rawExtent, unitCircle, protractor, triangle, title, note, onDrag, grab, onHover, ariaLabel, className } = props;
   const arrows = props.arrows ?? NO_ARROWS;
   const points = props.points ?? NO_POINTS;
   const paths = props.paths ?? NO_PATHS;
@@ -998,6 +1001,17 @@ export function GraphPaper(props: GraphPaperProps): JSX.Element {
     setDragId(null);
     try { svgRef.current?.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   };
+  /** A press on the paper itself (not on a handle, which stops the press reaching here). */
+  const grabDown = (e: RPointerEvent<SVGSVGElement>) => {
+    if (!grab || !onDrag || e.button !== 0) return;
+    const q = svgPoint(e);
+    if (!q || !inBox(q[0], q[1])) return;
+    e.preventDefault();
+    dragRef.current = grab;
+    setDragId(grab);
+    try { svgRef.current?.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    onMove(e);
+  };
   const startDrag = (id: string) => (e: RPointerEvent<SVGElement>) => {
     if (!onDrag) return;
     e.preventDefault();
@@ -1242,6 +1256,7 @@ export function GraphPaper(props: GraphPaperProps): JSX.Element {
         viewBox={`0 0 ${W} ${H}`}
         role={hasHandles ? 'group' : 'img'}
         aria-label={ariaLabel}
+        onPointerDown={grab ? grabDown : undefined}
         onPointerMove={onMove}
         onPointerLeave={onLeave}
         onPointerUp={endDrag}
