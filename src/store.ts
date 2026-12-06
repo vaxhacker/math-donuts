@@ -158,21 +158,24 @@ function loadLineAxis(): 'u' | 'v' {
   try { return localStorage.getItem(AXIS_KEY) === 'v' ? 'v' : 'u'; } catch { return 'u'; }
 }
 
+/** The shape the page opens on and Start over goes back to (the owner, 2026-12-06: the horn torus). */
+export const OPENING_SHAPE: ShapeId = 'horn';
+
 function opening() {
   return {
-    shapeId: 'donut' as ShapeId,
+    shapeId: OPENING_SHAPE,
     terms: presetTerms(presetById(OPENING_PRESET)!),
     paint: 'direction' as Paint,
     relief: 'none' as Relief,
     reliefSize: 1 as ReliefSize,
-    probe: { ...SHAPES.donut.start },
+    probe: { ...SHAPES[OPENING_SHAPE].start },
     spread: 'stripes' as Spread,
     labels: true,
     paintAll: false,
     contours: false,
     lineAxis: 'u' as 'u' | 'v',
     measure: 'off' as Measure,
-    probe2: secondStart('donut', SHAPES.donut.start),
+    probe2: secondStart(OPENING_SHAPE, SHAPES[OPENING_SHAPE].start),
     loop: 'u' as LoopKind,
     loopSize: 0.3,
     loopT: 0,

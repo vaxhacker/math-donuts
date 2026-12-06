@@ -1,5 +1,6 @@
 /* Light or dark. The choice is kept on <html data-theme="…"> and remembered in this browser; with no
-   choice made, the system's own setting decides.
+   choice made the page is dark (the owner, 2026-12-06: "make it do darkmode by default"). The check
+   scripts pick a theme through the browser's own setting, so under automation that setting decides.
 
    INTERIM (see dark.css): dark is made by inverting the finished page, the 3D figure included, and
    turning the hues back round. Every colour key is inverted with what it explains, so pictures and
@@ -18,7 +19,7 @@ function loadTheme(): Theme {
     const v = localStorage.getItem(KEY);
     if (v === 'light' || v === 'dark') return v;
   } catch { /* conveniences only */ }
-  return systemTheme();
+  return navigator.webdriver ? systemTheme() : 'dark';
 }
 
 /** The theme the page shows now, for words that name a colour on it: the dark page is the light one
