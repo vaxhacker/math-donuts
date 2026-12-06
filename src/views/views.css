@@ -340,12 +340,9 @@
 }
 
 /* ---------- the corkscrew ---------- */
+/* a press or a drag moves your position, as on Figure 1's surface: the same crosshair */
 .views-cork-svg {
-  cursor: grab;
-}
-
-.views-cork-svg:active {
-  cursor: grabbing;
+  cursor: crosshair;
 }
 
 /* while a run is on, its own layer: redrawn every frame, it must not have its part of the page

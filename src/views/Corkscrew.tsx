@@ -406,8 +406,10 @@ export function CorkBox(props: CorkBoxProps) {
     }
   });
 
-  // pointer: hover reads the nearest point; a click moves your position there; dragging the sheet
-  // slides it along the ruler; dragging anywhere else turns the box
+  // pointer: hover reads the nearest point; a click moves your position there; a drag, from anywhere,
+  // slides your position (the sheet) along the ruler; a drag with Shift held, or with the right or the
+  // middle button, turns the box (the owner, 2026-12-06: a plain drag turned everything, and the white
+  // dot could only be moved by catching the sheet's edge)
   const nearest = (px: number, py: number): number | null => {
     let best = -1, bd = 14 * 14;
     for (const set of [coil, floor, wall, endw]) {
@@ -430,18 +432,11 @@ export function CorkBox(props: CorkBoxProps) {
   };
   const pbox = usePointerBox();
   const local = (e: RPointerEvent<SVGSVGElement>) => pbox.local(e) as P2;
-  const nearSheet = (p: P2) => {
-    const segDist = (a: P2, b: P2) => {
-      const vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy || 1;
-      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / L2));
-      return Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vy * t);
-    };
-    return Math.hypot(p[0] - tip[0], p[1] - tip[1]) < 10 || sheet.some((a, i) => segDist(a, sheet[(i + 1) % 4]!) < 6) || segDist(c0, tip) < 6;
-  };
   const down = (e: RPointerEvent<SVGSVGElement>) => {
     pbox.read(e.currentTarget);
     const p = local(e);
-    drag.current = { x: p[0], y: p[1], mode: props.onPick && nearSheet(p) ? 'sheet' : 'turn', moved: false };
+    const turn = !props.onPick || e.shiftKey || e.button !== 0;
+    drag.current = { x: p[0], y: p[1], mode: turn ? 'turn' : 'sheet', moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: RPointerEvent<SVGSVGElement>) => {
@@ -468,10 +463,12 @@ export function CorkBox(props: CorkBoxProps) {
     const dr = drag.current;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    if (dr && !dr.moved && props.onPick) {
+    if (dr && !dr.moved && dr.mode === 'sheet' && props.onPick) {
+      // a press without a drag: to the point of a curve under the pointer, or else to the place along
+      // the ruler nearest the pointer
       const p = local(e);
       const i = nearest(p[0], p[1]);
-      if (i !== null) props.onPick(ts[i]!);
+      props.onPick(i !== null ? ts[i]! : alongRuler(p[0], p[1]));
     }
   };
 
@@ -495,6 +492,7 @@ export function CorkBox(props: CorkBoxProps) {
           onKeyDown={props.onKeyDown} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
           onPointerEnter={(e) => pbox.read(e.currentTarget)}
           onPointerLeave={() => { pbox.forget(); if (!drag.current) { setHover(null); props.onHover?.(null); } }}
+          onContextMenu={(e) => e.preventDefault()}
           onDoubleClick={() => look.reset()} className="views-cork-svg">
           <g key={'live' + liveEpoch}>
           {G.stat}
