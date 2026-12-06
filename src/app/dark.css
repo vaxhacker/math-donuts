@@ -1,0 +1,9 @@
+/* INTERIM dark mode (src/app/Theme.tsx): the finished page is inverted, 3D figure and all, and the
+   hues are turned back round, so light becomes dark while red stays reddish and blue stays bluish.
+   Keys and colour bars are inverted together with what they explain. On the root element a filter
+   does not disturb fixed positioning. To be replaced by a real dark set of tokens. */
+
+html[data-theme="dark"] {
+  background: var(--bg);
+  filter: invert(1) hue-rotate(180deg);
+}

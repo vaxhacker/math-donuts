@@ -1,0 +1,101 @@
+/* The readout of the picked position (right of the 3D view). */
+.readout-paper{padding:8px}
+.readout-gp{border-radius:6px;overflow:hidden}
+.terms-add{display:grid;gap:6px}
+.add-row{border:1px solid var(--line);border-radius:8px;padding:7px 9px;display:grid;gap:3px;background:var(--bg)}
+.add-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.add-name{font:500 13.5px var(--font-ui)}
+.add-val{font:500 13px var(--font-mono);white-space:nowrap}
+.add-sub{font-size:12px;color:var(--ink-3)}
+.add-sum{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-2);border-top:1px dashed var(--line);padding-top:3px}
+.add-sum .num{font-size:12.5px}
+.add-total{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:7px 9px;border-radius:8px;background:var(--code-bg);font:600 13.5px var(--font-ui)}
+.add-total .num{font:600 14px var(--font-mono)}
+
+/* ---------- the Position panel: a picker as well as a read-out (SPEC section 19) ---------- */
+.pos-wrap{container-type:inline-size;display:grid;gap:8px}
+.pos-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+@container (min-width:470px){
+  .pos-grid{grid-template-columns:minmax(0,1fr) 210px;align-items:start}
+}
+.pos-left{display:grid;gap:2px;min-width:0}
+/* whole-pixel line heights here and in the readings below: the panels under this one sit on whole
+   pixels, so none of them shifts by 1 px when a preset changes what is above (SPEC.md section 28) */
+.pos-h{font:600 11px/14px var(--font-ui);color:var(--ink-2);padding:6px 0 2px;border-bottom:1px solid var(--line-2)}
+.pos-h:first-child{padding-top:0}
+.pos-paper{border:1px solid var(--line-2);width:100%;max-width:236px;justify-self:center;min-width:0}
+/* fixed-width number slots: the numbers change, the column they sit in does not (SPEC.md section 28) */
+.pos-fixed{width:22ch;min-width:22ch;box-sizing:content-box}
+.pos-left .props{grid-template-columns:minmax(0,1fr) auto}
+.pos-left .props>*{line-height:18px}
+/* the heading over the three readings: the dot they are read at, one line's room in every state */
+.pos-at{height:24px;white-space:nowrap;overflow:hidden}
+.pos-at-where{font-weight:500;white-space:pre}
+/* "painted" and the paint's colour there, before the direction (only while the shape is painted by
+   direction): left of a number set flush right */
+.pos-paint{margin-right:7px;font:400 11px/1 var(--font-ui);color:var(--ink-2)}
+.pos-paint .dirdot{margin:0 0 0 3px}
+/* a row kept in its place, dimmed and not pressable */
+.coord-row.is-off{opacity:.4}
+.coord-row.is-off button,.coord-row.is-off input{cursor:default}
+/* ---------- the Measure panel (src/shape3d/Measure.tsx; SPEC.md section 35) ----------
+   Its title bar has two lines: the title and "maths", then the panel's own switch across the bar. */
+#fold-measure .panel-head{flex-wrap:wrap;row-gap:4px}
+#fold-measure:not(.is-folded) .panel-head{padding-bottom:5px}
+#fold-measure .panel-tools{display:contents}
+#fold-measure .measure-switch{flex:0 0 100%}
+#fold-measure .measure-switch .seg{display:flex;flex-wrap:nowrap}
+#fold-measure .measure-switch .seg button{flex:1 1 auto}
+/* One body height in every state of the switch (SPEC 28): the tallest, "Between two positions", is
+   a heading, two picker rows, the path's row and five readings. Nothing in it wraps at the dock's
+   narrowest default width (376 px at a 1512 px window). */
+#fold-measure .measure-body{display:block}
+#fold-measure .measure-inner{display:block;height:238px;overflow:hidden}
+#fold-measure .measure-inner>[hidden]{display:none}
+.mz-split{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+.coord-after{flex:0 0 6.5ch;text-align:right;color:var(--c-ink)}
+/* the path the travelling dot goes along, and its button */
+.mz-path{display:flex;align-items:center;justify-content:space-between;gap:8px;height:35px;padding-top:5px;box-sizing:border-box;border-bottom:1px solid var(--line-2)}
+.mz-path .pos-h{padding:0;border-bottom:0;white-space:nowrap}
+.mz-props>*{line-height:19px;white-space:nowrap}
+.mz-props dd{padding-left:8px}
+.mz-props dd:not(.c-c){font:500 12px/19px var(--font-ui)}
+/* (the last row of "Round a loop": two lines' room, and no rule under it, which would draw an empty row) */
+.mz-props .mz-so{white-space:normal;height:45px;border-bottom:0}
+.mz-props .mz-so-name{border-bottom:0}
+/* the top of a tool, one height for both (the row under it, with the button, keeps its place when the
+   tool is changed): the hollow dot's heading and two rows; or which loop (one line) and where it is
+   (two lines' room; the small circle's size beside it) */
+.mz-top{box-sizing:border-box;height:72px;overflow:hidden}
+.mz-loops{height:28px}
+.mz-loops .seg{display:flex;flex-wrap:nowrap}
+.mz-loops .seg button{flex:1 1 auto}
+.mz-where{display:flex;align-items:center;gap:8px;height:44px;font-size:12.5px;line-height:17px}
+/* off: what each tool reads, a picture and its name each */
+.mz-off{display:grid;gap:8px}
+.mz-card{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:center;box-sizing:border-box;height:115px;margin:0;padding:0 8px 0 0;border:1px solid var(--line-2)}
+/* (a tinted ground, as the shape's surface is: on it the white dot is white and the hollow one hollow) */
+.mz-card svg{display:block;font:400 11px var(--font-ui);fill:var(--ink);background:var(--head)}
+.mz-card figcaption{display:grid;gap:3px;font-size:12.5px;line-height:1.35}
+.mz-card figcaption b{font-weight:600}
+.mz-pathline{fill:none;stroke:var(--st-c);stroke-width:1.5}
+.mz-arrow{stroke:var(--st-ink);stroke-width:1.5;fill:var(--st-ink)}
+.mz-wdot{fill:var(--surface);stroke:var(--st-ink);stroke-width:1}
+.mz-hdot{fill:none;stroke:var(--st-ink);stroke-width:1.5}
+.mz-tdot{fill:var(--st-c);stroke:var(--st-ink);stroke-width:1}
+/* (the dark page is the light one inverted: there the white dot is drawn the other way round, so that
+   it shows white, as the list's and the shape's are) */
+html[data-theme="dark"] .mz-wdot{fill:var(--ink);stroke:var(--surface)}
+.coord-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid var(--line-2);font-size:12.5px}
+.coord-name{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+/* (the hollow dot's rows carry a reading after the field: a narrower field makes its room) */
+#fold-measure .coord-field{width:6ch}
+.coord-ctl{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}
+.coord-step{width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font:500 13px/1 var(--font-ui);color:var(--ink);cursor:pointer;touch-action:none;user-select:none}
+.coord-step:hover{border-color:var(--ink-3)}
+.coord-step:active{background:var(--sel);border-color:var(--accent)}
+.coord-field{width:9ch;height:22px;padding:0 4px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font:500 12.5px var(--font-mono);text-align:right;color:var(--ink)}
+.coord-field:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 1px var(--accent)}
+/* The box keeps one height so the panels under it stay put (SPEC.md section 28): the title, two lines
+   of key, the square paper (its ruler numbers have a fixed room: `tickChars`) and the ruler's name. */
+.pos-paper{aspect-ratio:236/278;overflow:hidden}

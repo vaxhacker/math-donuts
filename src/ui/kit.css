@@ -1,0 +1,69 @@
+/* The kit (SPEC.md section 65.3): the controls and marks the parts share, each styled once here, with
+   the class names the page and the check scripts already use. A part's own sheet holds only its
+   layout. Loaded after src/app/styles.css and before every part's sheet (scripts/build.mjs FIRST).
+
+   Stage 1 of 65.9 holds what the finished parts shared. The shared chrome still written in
+   src/app/styles.css (.tbtn, .btn, .seg, .stepper, .chip, .panel and its head, .tbl, .menu,
+   .datatip, .legend, .num, the caption, the dimmed state, "Stripes only") moves here in stage 2. */
+
+/* ---------- the small "maths" button in a title bar or a figure's title line (SPEC.md 33, 38) ---------- */
+/* (a .tbtn: these set what differs. .maths-btn is still written in src/app/mathsbox.css, which wins
+   until stage 2) */
+.maths-btn,
+.mfold-btn {
+  flex: none;
+  height: var(--ctl-h);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-2);
+}
+
+/* ---------- a plot: the white axes drawn in SVG (src/views/chart.tsx, src/pull/Steps.tsx) ---------- */
+.views-plot,
+.pull-plot {
+  width: 100%;
+  min-width: 0;
+}
+
+.views-plot {
+  position: relative;
+}
+
+.views-plot svg,
+.pull-plot svg {
+  display: block;
+  background: var(--st-bg);
+  touch-action: none;
+  user-select: none;
+}
+
+.views-plot svg:focus-visible,
+.pull-plot svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.views-pickable,
+.pull-pickable {
+  cursor: crosshair;
+}
+
+/* the text of a plot: tick numbers, the rulers' names, the legend and the labels on the data */
+.views-tick,
+.pull-tick {
+  font: 400 var(--fs-1) var(--font-mono);
+  fill: var(--st-ink);
+}
+
+.views-axisname,
+.pull-axisname,
+.views-legend-t,
+.pull-legend-t,
+.pull-label {
+  font: 400 var(--fs-1) var(--font-ui);
+  fill: var(--st-ink);
+}
+
+/* (no fill: the label takes its line's colour, set where it is drawn) */
+.views-label {
+  font: 400 var(--fs-1) var(--font-ui);
+}

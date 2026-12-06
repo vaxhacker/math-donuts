@@ -1,0 +1,88 @@
+/* The maths box (src/app/MathsBox.tsx, settingsMaths.tsx, panelMaths.tsx; SPEC.md section 33). */
+.mbox{border-top:1px solid var(--line);background:var(--surface);min-width:0;
+  /* the two parts: the settings rows take a little more */
+  --mbox-cols:minmax(0,1.35fr) minmax(0,1fr)}
+.mbox-bar{display:grid;grid-template-columns:var(--mbox-cols);height:26px;background:var(--head);border-bottom:1px solid var(--line)}
+.mbox-bar-l,.mbox-bar-r{display:flex;align-items:center;gap:6px;min-width:0;padding:0 6px 0 10px}
+.mbox-bar-r{border-left:1px solid var(--line)}
+.mbox.is-hidden .mbox-bar{border-bottom-color:transparent}
+.mbox.is-hidden .mbox-bar-r{border-left-color:transparent}
+.mbox-title{font:600 12px/1 var(--font-ui);letter-spacing:.02em;white-space:nowrap}
+.mbox-hide{height:20px;flex:none;min-width:48px}
+/* one height in every state (it depends only on the window's height): both parts scroll inside it.
+   At a 900 px window it leaves the workbench its least height; taller windows give it more. */
+.mbox-in{display:grid;grid-template-columns:var(--mbox-cols);height:clamp(118px,calc(100vh - 880px),260px);min-width:0}
+.mbox-part{position:relative;min-width:0;min-height:0}
+.mbox-scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+/* the rows' part spans the whole box (a row's numbers are its second cell, in the right part's
+   place); the right part lies over that place. Neither changes its box when a "maths" is pressed. */
+.mbox-settings{grid-column:1/-1;grid-row:1}
+/* (five rows of 26 px fill it exactly, so it keeps no gutter: the rows' two cells then stand under
+   the bar's two) */
+.mbox-settings .mbox-scroll{scrollbar-gutter:auto}
+.mbox-right{grid-column:2;grid-row:1;z-index:1;border-left:1px solid var(--line)}
+/* (empty, it lets the pointer through to the numbers under it) */
+.mbox.is-solo .mbox-right{pointer-events:none}
+.mbox-right .mbox-scroll{padding:5px 10px}
+/* "more below: scroll", in the bar over its part (its place is kept) */
+.mbox-more{flex:none;margin-left:auto;font:400 11px/1 var(--font-ui);color:var(--ink-2);white-space:nowrap}
+.mbox-bar-r .mbox-more{margin-right:4px}
+.mbox-target:empty::before{content:"No panel’s maths is shown.";font:400 12px/1.5 var(--font-ui);color:var(--ink-3)}
+
+/* the settings rows (SPEC 67): one line each, five of 26 px fill the box's 132 px. A row is the
+   setting's name, the option chosen, what it does in plain words, and the word "maths" drawn as every
+   panel's "maths" button is (the whole row is the button: its maths in full, in the right part).
+   Its second cell, under "At the white dot", is the same thing with the white dot's numbers. The
+   words are written to fit (settingsMaths.tsx); in a window too narrow for them a line ends in "…"
+   and its whole is the row's tip. */
+.mrows{display:grid;grid-template-columns:var(--mbox-cols);grid-auto-rows:26px;padding:1px 0}
+.mrow{grid-column:1;display:grid;grid-template-columns:58px 132px minmax(0,1fr) auto;align-items:center;column-gap:8px;height:26px;padding:0 10px;border:0;border-radius:0;background:transparent;text-align:left;cursor:pointer;color:var(--ink);min-width:0}
+.mrow:hover{background:var(--sel)}
+.mrow[aria-pressed="true"]{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent)}
+.mrow-g{font:500 var(--fs-1)/1 var(--font-ui);letter-spacing:.06em;color:var(--ink-2)}
+.mrow-c{font:600 var(--fs-2)/16px var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow-f{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 var(--fs-2)/16px var(--font-ui);color:var(--ink)}
+.mrow-m{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font:500 11.5px/1 var(--font-ui);color:var(--ink)}
+.mrow:hover .mrow-m{border-color:var(--ink-3)}
+.mrow[aria-pressed="true"] .mrow-m{background:var(--sel);border-color:var(--accent)}
+.mrow-v{grid-column:2;align-self:center;min-width:0;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 var(--fs-2)/16px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--c-ink)}
+/* a power in a panel's maths: at the smallest size the page prints (11 px), raised */
+.mbox-panel .fn-sup{font-size:var(--fs-1);line-height:0;vertical-align:.45em}
+
+/* a panel's maths, drawn into the box's right part */
+.mbox-panel{display:grid;gap:5px;min-width:0}
+.mbox-h{font:600 12px/1.4 var(--font-ui);color:var(--ink)}
+.mbox-h-sub{font-weight:400;color:var(--ink-2)}
+/* the blocks side by side while there is room for two, each at least 300 px */
+.mbox-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 12px;align-items:start;min-width:0}
+.mbox-body>*{min-width:0}
+.mbox-body>.mbox-wide{grid-column:1/-1}
+.mbox-kernel{font:400 12px/1.4 var(--font-ui);color:var(--ink)}
+.mbox-kernel.is-none{color:var(--ink-2)}
+.mbox-kernel b{font-weight:600}
+.mbox-notes dl{margin:2px 0 0;display:grid;gap:1px;font:400 11.5px/1.4 var(--font-ui)}
+.mbox-notes dl>div{display:grid;grid-template-columns:minmax(0,11ch) minmax(0,1fr);column-gap:8px}
+.mbox-notes dt{font-weight:600;color:var(--ink)}
+.mbox-notes dd{margin:0;color:var(--ink-2)}
+/* a lookup table in the box (multiplicity) */
+.mbox-table{border-collapse:collapse;font:400 11.5px/1.45 var(--font-ui);width:100%}
+.mbox-table th{text-align:left;font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line);padding:1px 6px 1px 0}
+.mbox-table td{border-bottom:1px solid var(--line-2);padding:1px 6px 1px 0}
+.mbox-table td.num{font-family:var(--font-mono)}
+.mbox-line{font:400 11.5px/1.4 var(--font-ui);color:var(--ink-2);margin:2px 0 0}
+/* in the wide box a formula line wraps between terms, never inside one */
+.mbox-panel .fx-term{white-space:nowrap}
+
+/* the button in a panel's title bar */
+.maths-btn{height:20px;padding:0 6px;font-size:11.5px;flex:none}
+.maths-btn-k{color:var(--c-ink);font-weight:600}
+
+/* SPEC 38 (no paragraphs): one height of four two-line rows, whatever the window; no panel's maths is shown
+   until its button is pressed; a list of adjustments is shut until pressed. */
+.mbox-in{height:132px}
+/* (The settings rows once took the whole width while no panel's maths was chosen. Pressing a "maths"
+   button then narrowed every row by 800 px under the pointer: section 28. The two parts keep their
+   widths now, and the right one is simply empty until a button is pressed.) */
+.mbox.is-solo .mbox-target:empty::before{content:""}
+.mbox-notes>summary{cursor:pointer;font:600 11.5px/1.5 var(--font-ui);color:var(--ink-2);width:max-content;list-style-position:inside}
+.mbox-notes>summary:hover{color:var(--ink)}

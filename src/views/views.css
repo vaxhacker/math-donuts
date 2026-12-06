@@ -1,0 +1,411 @@
+/* Views section, in the look of LOOK.md: figure panels (the shared .panel / .panel-head / .fig /
+   .datatip classes from src/app/styles.css), white axes, inward ticks, legends inside the axes. The
+   plot box and its text are the kit's (src/ui/kit.css); "The maths used" is src/app/maths.css. Only
+   views- classes are defined here. */
+
+.views {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+/* ---------- the tool row of on/off buttons ---------- */
+.views-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--head);
+}
+
+.views-strip h2 {
+  margin-right: var(--sp-2);
+  font: 600 var(--fs-3)/1.3 var(--font-ui);
+  color: var(--ink);
+}
+
+.views-strip-rule {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 var(--sp-2);
+  background: var(--line);
+}
+
+.views-group {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.views-axis {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: var(--sp-3);
+}
+
+.views-strip .views-ctl-l {
+  font-size: var(--fs-2);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.views-hint {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+
+.views-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--sp-4);
+}
+
+.views-cell {
+  min-width: 0;
+}
+
+/* the row of two figures under the workbench (SPEC.md section 36): the corkscrew the wider */
+.views-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-4);
+}
+
+@media (max-width: 1700px) {
+  .views-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1100px) {
+  .views-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- a figure's body inside its fold panel ---------- */
+.views-body {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.views-figtitle {
+  font: 600 var(--fs-2)/var(--lh) var(--font-ui);
+  color: var(--ink);
+}
+
+/* the title line under the workbench: one line (whole in its tip), the maths button at its right;
+   as tall as that button (24 px since the standard; it was 22). It starts 2 px higher, in the body's
+   own padding, so the figure under it stays where it was: a guide's arrow is laid against the
+   figure, and 2 px lower it ended on a ruler's "0" (the chord guide, step 4, at 1920 × 1080). */
+.views-titlerow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  height: var(--ctl-h);
+  margin-top: calc(-1 * var(--sp-1));
+}
+
+.views-titlerow .views-figtitle {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.views-sub {
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* at most one line under a figure's title (SPEC section 38): whole in its tip when it is longer */
+.views .views-sub {
+  height: 16px;
+  overflow: hidden;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.views-foot {
+  font-size: var(--fs-2);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.views-foot b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.views-plotwrap {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+/* the key row under the axes. (2 px above the names and 4 under: the 3 and 3 of before) */
+.views-keyrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2);
+  border: 1px solid var(--st-axis);
+  list-style: none;
+  font: 400 var(--fs-1)/1.5 var(--font-ui);
+  color: var(--st-ink);
+  background: var(--st-bg);
+}
+
+.views-keyrow li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.views-keyrow svg {
+  flex: none;
+}
+
+/* the side dock: compact property panels, 300 to 500 px wide */
+.bench-right .views-body {
+  gap: var(--sp-2);
+}
+
+.bench-right .views-sub,
+.bench-right .views-foot {
+  font-size: var(--fs-1);
+}
+
+.bench-right .views-tablebox {
+  max-height: 260px;
+}
+
+/* ---------- data tip: the shared .datatip box, with a pointer on the side facing its datum ---------- */
+.views-dt {
+  top: 0;
+  left: 0;
+  z-index: 3;
+  will-change: transform;
+}
+
+.views-dt::before,
+.views-dt::after {
+  content: "";
+  position: absolute;
+  top: var(--views-dt-y, 6px);
+  border: 5px solid transparent;
+}
+
+.views-dt-l::before {
+  left: -11px;
+  border-right: 6px solid var(--st-axis);
+}
+
+.views-dt-l::after {
+  left: -9px;
+  border-right: 6px solid var(--st-bg);
+}
+
+.views-dt-r::before {
+  right: -11px;
+  border-left: 6px solid var(--st-axis);
+}
+
+.views-dt-r::after {
+  right: -9px;
+  border-left: 6px solid var(--st-bg);
+}
+
+/* ---------- graph paper ---------- */
+.views-paper {
+  width: 100%;
+  max-width: 380px;
+  margin-inline: auto;
+}
+
+/* ---------- controls in a title bar ---------- */
+.views-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.views-ctl-l {
+  font: 600 var(--fs-2) var(--font-ui);
+}
+
+.views .panel-tools {
+  flex: none;
+}
+
+.views-ctl .stepper-v {
+  min-width: 1.8em;
+}
+
+/* ---------- tables: header strip, 1px rules, mono numbers, the marked row in the selection fill ---------- */
+.views-tablebox {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--line);
+}
+
+.views-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-2);
+}
+
+.views-table th,
+.views-table td {
+  padding: var(--sp-1) var(--sp-4);
+  border-bottom: 1px solid var(--line-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.views-table th:first-child,
+.views-table td:first-child {
+  text-align: left;
+}
+
+.views-table thead th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  line-height: 1.2;
+  vertical-align: bottom;
+  white-space: normal;
+  color: var(--ink);
+  background: var(--head);
+}
+
+.views-table td {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.views-table tbody tr {
+  cursor: pointer;
+}
+
+.views-table tbody tr:hover {
+  background: var(--st-raise);
+}
+
+.views-table tbody tr[data-near="true"] {
+  background: var(--sel);
+}
+
+.views-table tbody tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.views-near {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--sp-3);
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.views-table tr[data-near="true"] .views-near {
+  background: var(--accent);
+}
+
+.views-table tfoot th,
+.views-table tfoot td {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  background: var(--st-raise);
+}
+
+.views-table tfoot th {
+  font-weight: 500;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+/* ---------- the corkscrew ---------- */
+.views-cork-svg {
+  cursor: grab;
+}
+
+.views-cork-svg:active {
+  cursor: grabbing;
+}
+
+/* while a run is on, its own layer: redrawn every frame, it must not have its part of the page
+   rastered again (SPEC 54.1); only then, so that still it is drawn exactly as before */
+.running .views-cork-svg {
+  will-change: transform;
+}
+
+.views-hear {
+  margin-left: var(--sp-3);
+}
+
+[data-dash="loop-cork"] {
+  grid-column: span 2;
+}
+
+/* ---------- the loop dashboard ---------- */
+.views-dash {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.views-dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-5);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--head);
+}
+
+.views-dash-head h3 {
+  font: 600 var(--fs-3)/1.3 var(--font-ui);
+}
+
+.views-dash-what {
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+}
+
+.views-dash-tools {
+  display: inline-flex;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+[data-dash="loop-scope"] {
+  grid-column: span 2;
+}
+
+/* ---------- one line saying what a box holds (Pull a number out) ---------- */
+.views-boxsays {
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-1);
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}

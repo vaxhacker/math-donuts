@@ -1,0 +1,59 @@
+/* A part's maths opened in place under the workbench (./MathsFold.tsx, SPEC.md section 38). The
+   button itself is the kit's small "maths" button (./kit.css). */
+
+.mfold {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.mfold-bar {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+}
+
+/* in a section's title bar: the heads are still 26 px with 21 px inside (src/app/styles.css) until
+   stage 2 gives every head one height (--head-h), so the 24 px button takes the 20 px room the old
+   button had; opening the section then moves nothing (SPEC.md section 28). To go with stage 2. */
+.panel-head .mfold-btn {
+  margin-block: calc(-1 * var(--sp-1));
+}
+
+.mfold-body {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.mfold-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  align-items: start;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.mfold-cols > .mbox-notes {
+  grid-column: 1 / -1;
+}
+
+.mfold-body .fx-lines {
+  font-size: var(--fs-2);
+}
+
+.mfold-kernel {
+  margin: 0;
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  color: var(--ink-2);
+}
+
+.mfold-kernel b {
+  font-weight: 600;
+  color: var(--ink);
+}

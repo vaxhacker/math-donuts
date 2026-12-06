@@ -1,0 +1,14 @@
+/* The figures in the right dock (./Dock.tsx): Amounts read back (SPEC.md section 35). Its maths is in
+   the box at the top; what is left here is the readings. (Samples' and the loop table's rules went to
+   mothball/src/views/dock.css: SPEC 63.1.) */
+
+/* Amounts read back: the written result in two lines' room, the whole of it in the tip and the box */
+.rb-said{margin:0;height:calc(2 * 1.45em);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.45}
+.rb-said b{font-weight:600;color:var(--ink)}
+/* the line's title and where it is held: one line each, whole in its tip (one height on every shape) */
+.bench-right [data-figure="readback"] .views-figtitle,
+.bench-right [data-figure="readback"] .views-sub{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bench-right [data-figure="readback"] .views-sub{height:16px;line-height:16px}
+/* the plot and the key row under it (one or two lines, or none when the key fits inside the axes):
+   one height whatever is in the shape (section 28) */
+.bench-right [data-figure="readback"] .views-plotwrap{height:197px;align-content:start}

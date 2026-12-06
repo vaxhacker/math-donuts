@@ -1,0 +1,429 @@
+/* Guides (src/learn, SPEC.md sections 37 and 51): the wizard bar pinned to the top of the window while
+   a guide is open, the lights, the arrow, the rings in the 3D figure, and the list under "Guides".
+   The light's colour, --lit, is a token (src/app/tokens.css). */
+
+:root {
+  --guide-h: 0px;
+}
+
+/* The first screen gives up the bar's height at its top while it is open, so the bar covers nothing;
+   pinned, the first screen sits under the bar. Starting or closing a guide moves the page by the bar's
+   height (SPEC.md section 28 rule 1); between steps nothing moves. */
+html.guide-open {
+  --guide-h: 64px;
+}
+
+@media (min-width: 2560px) {
+  html.guide-open {
+    --guide-h: 80px;
+  }
+}
+
+html.guide-open .wrap {
+  padding-top: calc(var(--sp-4) + var(--guide-h));
+}
+
+@media (min-width: 1201px) {
+  html.guide-open .screen {
+    height: calc(100vh - var(--sp-4) - var(--guide-h));
+  }
+}
+
+html.guide-open .screen.is-pinned {
+  top: var(--guide-h);
+}
+
+/* ---------- the bar ---------- */
+/* one height in every step: the name, the pips and "2 of 5", the line (two lines at most, whole in its
+   tip), then the buttons in places that never move; the inside is as wide as the page's own column */
+.guide-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 21;
+  box-sizing: border-box;
+  height: var(--guide-h);
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  box-shadow: 0 1px 0 var(--line-2);
+}
+
+.guide-in {
+  display: grid;
+  grid-template-columns: minmax(120px, 210px) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--sp-6);
+  box-sizing: border-box;
+  max-width: 2200px;
+  height: 100%;
+  margin-inline: auto;
+  padding: 0 var(--sp-5);
+}
+
+.guide-name {
+  overflow: hidden;
+  font: 600 var(--fs-3)/1.25 var(--font-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+
+.guide-where {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+}
+
+.guide-pips {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 10px;
+}
+
+.guide-pips i {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 50%;
+}
+
+.guide-pips i.is-done {
+  background: var(--ink-3);
+}
+
+.guide-pips i.is-now {
+  width: 11px;
+  height: 11px;
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.guide-step {
+  font-size: var(--fs-2);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+
+/* room for two lines in every step, the words centred in it, so a one-line step and a two-line step
+   leave everything where it was */
+.guide-say {
+  display: flex;
+  align-items: center;
+  height: 2.7em;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-4);
+  line-height: var(--lh);
+  color: var(--ink);
+}
+
+/* (4 px above and below, the larger neighbour of the 3 it had: room the clamped lines' descenders
+   are not cut in) */
+.guide-say-t {
+  display: -webkit-box;
+  padding: var(--sp-2) 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.guide-say.is-moved {
+  color: var(--ink-3);
+}
+
+/* the control's name in the way on, drawn like the light (inline: it never makes the line taller).
+   (4 px each side, the larger neighbour of the 3 it had: the glow round it is 3 px wide and must not
+   draw over the next word) */
+.guide-chip {
+  margin: 0 var(--sp-2);
+  padding: 1px var(--sp-3);
+  border: 2px solid var(--lit);
+  border-radius: var(--radius);
+  font-weight: 600;
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--lit-soft);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.guide-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+/* the way on, one group beside Next: "Press [chip] or [Next]", "Drag the white dot to the ring or
+   [Next]", or [Next] alone; the widest of them is laid unseen in the same cell, so the group keeps one
+   width in every step and nothing in the bar moves */
+.guide-way {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-left: var(--sp-4);
+}
+
+.guide-way-in {
+  display: grid;
+  justify-items: end;
+  align-items: center;
+}
+
+.guide-way-t {
+  grid-area: 1 / 1;
+  font-size: var(--fs-4);
+  line-height: var(--lh);
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.guide-way-t.is-sizer {
+  visibility: hidden;
+}
+
+.guide-tools .tbtn {
+  height: 30px;
+  font-size: var(--fs-3);
+}
+
+.guide-back {
+  min-width: 58px;
+}
+
+/* the one filled button: one width for "Next" and "Next guide", so the close button never moves */
+.guide-tools .guide-next {
+  min-width: 104px;
+  border-color: var(--accent);
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.guide-tools .guide-next:disabled {
+  border-color: var(--line);
+  font-weight: 400;
+  color: var(--ink-3);
+  background: var(--head);
+}
+
+.guide-tools .guide-close {
+  width: 30px;
+  font-size: var(--fs-4);
+}
+
+/* his screen: 3840 wide at scale 1; the line in type that reads from a metre away */
+@media (min-width: 2560px) {
+  .guide-in {
+    grid-template-columns: minmax(160px, 300px) auto minmax(0, 1fr) auto;
+    gap: 0 var(--sp-7);
+  }
+
+  .guide-name {
+    font-size: var(--fs-4);
+  }
+
+  .guide-pips {
+    gap: var(--sp-3);
+    height: 13px;
+  }
+
+  .guide-pips i {
+    width: 12px;
+    height: 12px;
+  }
+
+  .guide-pips i.is-now {
+    width: 14px;
+    height: 14px;
+  }
+
+  .guide-step {
+    font-size: var(--fs-3);
+  }
+
+  .guide-say {
+    font-size: var(--fs-5);
+  }
+
+  .guide-way-t {
+    font-size: var(--fs-5);
+  }
+
+  .guide-way {
+    gap: var(--sp-4);
+    margin-left: var(--sp-5);
+  }
+
+  .guide-tools {
+    gap: var(--sp-4);
+  }
+
+  .guide-tools .tbtn {
+    height: 38px;
+    padding-inline: var(--sp-5);
+    font-size: var(--fs-4);
+  }
+
+  .guide-back {
+    min-width: 76px;
+  }
+
+  .guide-tools .guide-next {
+    min-width: 136px;
+  }
+
+  .guide-tools .guide-close {
+    width: 38px;
+    font-size: var(--fs-5);
+  }
+}
+
+/* ---------- the lights ---------- */
+/* a ring just inside the edge and a soft glow round it, which take no room, move nothing and draw
+   over no text; steady, never flashing. (!important: lights.ts puts a light on any control, and it
+   must win over that control's own outline and shadow, whatever its rules) */
+[data-lit] {
+  outline: 2px solid var(--lit) !important;
+  outline-offset: -2px !important;
+  box-shadow: 0 0 0 4px var(--lit-soft), 0 0 12px 3px var(--lit-soft) !important;
+}
+
+/* a control whose own words reach its edge (a reading's number): the ring just outside it, so the ring
+   is not drawn over the very number it lights (lights.ts `flush`) */
+[data-lit="out"] {
+  outline-offset: 1px !important;
+}
+
+/* a box or a figure is lit from the inside, so nothing beside it is covered */
+[data-lit="block"] {
+  outline-offset: -2px !important;
+  box-shadow: inset 0 0 0 5px var(--lit-soft), inset 0 0 22px 6px var(--lit-soft) !important;
+}
+
+/* ---------- the arrow: one a step, short, in a fixed layer that takes no pointer events ---------- */
+.guide-arrow {
+  position: fixed;
+  z-index: 22;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.guide-arrow svg {
+  display: block;
+  overflow: visible;
+}
+
+.guide-arrow line {
+  stroke: var(--lit);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.guide-arrow polygon {
+  fill: var(--lit);
+}
+
+@media (min-width: 2560px) {
+  .guide-arrow line {
+    stroke-width: 4.5;
+  }
+}
+
+/* ---------- a light inside the 3D figure (made by src/shape3d/overlay.ts): a ring on the surface, named beside it ---------- */
+/* (first in the figure's label layer: the figure's own labels are drawn over a ring, never under it;
+   the name is put (overlay.ts) where it covers none of them, no other ring and no other name) */
+.ovl-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ovl-ring-c {
+  position: absolute;
+  top: -15px;
+  left: -15px;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--lit);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--lit-soft), 0 0 12px 3px var(--lit-soft);
+}
+
+.ovl-ring-t {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1.5px solid var(--lit);
+  border-radius: var(--radius);
+  font: 600 var(--fs-2)/1 var(--font-ui);
+  white-space: nowrap;
+  color: var(--st-ink);
+  background: var(--st-bg);
+}
+
+@media (min-width: 2560px) {
+  .ovl-ring-c {
+    top: -20px;
+    left: -20px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .ovl-ring-t {
+    font-size: var(--fs-4);
+  }
+}
+
+/* ---------- the list: a menu like the presets' (no backdrop), one row per guide ---------- */
+/* (about 40 guides: the three groups side by side, "Make something" first, so the whole list is one
+   glance; one height that scrolls inside if the window is too short for it) */
+.menu-guides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(300px, 1fr));
+  align-items: start;
+  gap: 0 var(--sp-6);
+  z-index: 30;
+  width: max-content;
+  min-width: 330px;
+  max-width: none;
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+}
+
+.menu-guides > .menu-h {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 1200px) {
+  .menu-guides {
+    grid-template-columns: minmax(300px, 1fr);
+  }
+}
+
+.menu-guides .guide-li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.menu-guides .guide-li[aria-current="true"] {
+  background: var(--sel);
+}
+
+.guide-li-n {
+  text-align: right;
+  color: var(--ink-3);
+}
+
+.guide-li-k {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}

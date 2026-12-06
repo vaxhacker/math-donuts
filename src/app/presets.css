@@ -1,0 +1,133 @@
+/* The Presets menu (SPEC.md sections 39, 56 and 61): scenes by the shape they set, side by side, the
+   brain teasers in a band of their own under them, and the lists under that. Up to 1880 px wide; at
+   1920 x 1080 the scenes and the teasers are in sight when it opens, and the menu scrolls inside
+   itself for the lists. The selectors carry both classes so they win over the general .menu rules
+   and the older .menu-presets rule. */
+
+.menu.menu-presets {
+  gap: 0;
+  width: min(1880px, calc(100vw - 16px));
+  max-width: none;
+  max-height: min(calc(100vh - 16px), calc(var(--radix-popover-content-available-height, 100vh) - 8px));
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  overflow-y: auto;
+}
+
+.menu.menu-presets .pm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  margin-bottom: var(--sp-1);
+  border-bottom: 1px solid var(--line-2);
+}
+
+.menu.menu-presets .pm-h {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 0;
+}
+
+.menu.menu-presets .pm-lists-h {
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-2);
+}
+
+/* "Random scene": a control of the standard height (it was 25 px of padding and text) */
+.menu.menu-presets .pm-random {
+  display: block;
+  flex: 0 0 auto;
+  height: var(--ctl-h);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line);
+  font-size: var(--fs-2);
+  font-weight: 500;
+}
+
+.menu.menu-presets .pm-cols {
+  display: grid;
+  align-items: start;
+  gap: 0 var(--sp-3);
+}
+
+/* ten columns: the donut (with the horn torus), the flat sheet, the disc group and the sphere two each
+   under one heading, the tube and the strip one each (2026-12-01, after the scenes with a second
+   number left: no column longer than 8) */
+.menu.menu-presets .pm-scenes {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.menu.menu-presets .pm-scenes .pm-col:first-child {
+  grid-column: span 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--sp-3);
+}
+
+.menu.menu-presets .pm-scenes .pm-col:first-child .menu-group {
+  grid-column: 1 / -1;
+}
+
+.menu.menu-presets .pm-scenes .pm-col:is([aria-label="Sphere"], [aria-label="Flat sheet"], [aria-label="Disc and saddles"]) {
+  grid-column: span 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--sp-3);
+}
+
+.menu.menu-presets .pm-scenes .pm-col:is([aria-label="Sphere"], [aria-label="Flat sheet"], [aria-label="Disc and saddles"]) .menu-group {
+  grid-column: 1 / -1;
+}
+
+/* SPEC 61.2: the brain teasers, whatever their shape, in a band across the whole menu at the end of
+   the scenes: five columns of two */
+.menu.menu-presets .pm-scenes .pm-col[aria-label="Brain teasers"] {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: var(--sp-3);
+  margin-top: var(--sp-2);
+  border-top: 1px solid var(--line-2);
+}
+
+.menu.menu-presets .pm-scenes .pm-col[aria-label="Brain teasers"] .menu-group {
+  grid-column: 1 / -1;
+}
+
+/* the longest group (Which numbers) takes two columns under its one heading, like the donut's
+   scenes, so the lists stay short enough for 1920 x 1080 (SPEC section 56) */
+.menu.menu-presets .pm-lists {
+  grid-template-columns: minmax(0, 1.66fr) minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 2.9fr) minmax(0, 2.9fr) minmax(0, 1.6fr);
+}
+
+.menu.menu-presets .pm-lists .pm-col[aria-label="Which numbers"] {
+  grid-column: span 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--sp-3);
+}
+
+.menu.menu-presets .pm-lists .pm-col[aria-label="Which numbers"] .menu-group {
+  grid-column: 1 / -1;
+}
+
+.menu.menu-presets .pm-col {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+/* (2 px above and 4 below the words: the 3 and 3 of before, so no row and no column changes height
+   and the teasers stay in sight at 1920 x 1080) */
+.menu.menu-presets .pm-col button {
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-3) var(--sp-2);
+  font-size: var(--fs-2);
+}
+
+/* (4 px above the heading and 2 under it: the 5 and 1 of before) */
+.menu.menu-presets .menu-group {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+}
+
+.menu.menu-presets .menu-says {
+  font-size: var(--fs-1);
+  line-height: 1.3;
+}

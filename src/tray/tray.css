@@ -1,0 +1,793 @@
+/* The left dock's own styles (SPEC.md sections 34, 62; written to section 65: every size, space and
+   colour is a token of src/app/tokens.css). Every part keeps one height whatever is pressed, pointed
+   at or typed (section 28). */
+
+/* ---- the column: the panel a number is added from 96 px, the chart one bar of 28; the list panel
+   takes the rest, and of it the list's box is the one part that gives (its height depends on the
+   window only, never on the list or on a press). With the chart opened the column scrolls; its
+   scrollbar's room is always kept, so opening the chart narrows nothing. ---- */
+.bench-left {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* (borders 2, the title bar 26, the chips' two rows with their room 64) */
+.bench-left > .tray-nums {
+  height: 92px;
+}
+
+.bench-left > .tray-nums > .panel-body {
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-3);
+}
+
+/* (the sizes below are cut so that at 1512 x 982, where the column is 627 px, the list's box holds
+   four whole rows and the line that says what is out of sight: 4 x 55 + 14 = 234 of its 237) */
+.bench-left > .tray-list {
+  display: flex;
+  flex-direction: column;
+  /* the panel's borders 2 and title bar 26; the box's least (its header 29, two rows of 55 and the
+     strip that says what is out of sight, 14); the buttons 159; the slot 38 */
+  --list-least: 378px;
+  /* (less the panel above 92, the chart's bar 28 and the two gaps of 8) */
+  height: max(var(--list-least), calc(100% - 92px - 28px - 16px));
+}
+
+.bench-left > .tray-list > .panel-head {
+  flex: none;
+}
+
+.bench-left > .tray-list > .tray-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* the two title bars: one height, with room for a control of the one control height */
+.bench-left > .tray-nums > .panel-head,
+.bench-left > .tray-list > .panel-head {
+  height: var(--head-h);
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.bench-left > #fold-chart > .panel-head {
+  height: var(--head-h);
+  min-height: var(--head-h);
+}
+
+/* (shut, its line is kept, unseen: the bar and its arrow stand where they do open) */
+.bench-left > #fold-chart.is-folded > .panel-head {
+  border-bottom: 1px solid transparent;
+}
+
+/* (its arrow is pressed: the one control height, as wide as high) */
+.bench-left > #fold-chart .fold-btn {
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+}
+
+/* ---- "Add a whole number": chips to press; "or type", a box and Add in the title bar ---- */
+.tray-numbers {
+  display: block;
+  padding: var(--sp-4);
+}
+
+.tray-nums .panel-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-nums .panel-tools .type-num {
+  gap: var(--sp-2);
+}
+
+.tray-nums .type-num-l {
+  font: 400 var(--fs-1) / var(--ctl-h) var(--font-ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* (an edge as strong as a pointed-at button's, so that it reads as a box to type in, not a readout) */
+.tray-nums .type-num-box {
+  width: 64px;
+  height: var(--ctl-h);
+  border-color: var(--ink-3);
+}
+
+.tray-nums .type-num-box:focus-visible {
+  border-color: var(--accent);
+}
+
+.tray-nums .type-num-box[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+/* seven chips to a row; the eighth column is 2.5's, over both rows */
+.tray-nums .chips {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+/* a key: its number, and after it on the same line, once the number is in, its amount ("1×2") */
+.tray-nums .chip {
+  height: var(--ctl-h);
+  padding: 0;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+}
+
+/* pointed at: an edge only (a filled blue is the page's look for what is switched on) */
+.tray-nums .chip:hover {
+  border-color: var(--ink-3);
+  background: var(--surface);
+}
+
+/* in the shape: the key looks as the others do, edge and all (it is not a switch: a press gives
+   more). Its number carries the page's one mark for "in the shape", a small dot under it (the same
+   dot as under a number in the right column, src/pull/pull.css); after the number, its amount as a
+   count: small, raised off the number's line, "×2" */
+.tray-nums .chip[data-in="true"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.tray-nums .chip[data-in="true"] > .chip-n {
+  position: relative;
+}
+
+.tray-nums .chip[data-in="true"] > .chip-n::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2px);
+  bottom: -4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--st-ink);
+}
+
+/* (the count takes no pointer events: the key under it is what is pressed, and a guide's arrow
+   keeps off such text, src/learn/lights.ts) */
+.chip-a {
+  position: relative;
+  top: -3px;
+  font: 400 var(--fs-1) / 14px var(--font-ui);
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+/* (at 3, the most there is, the count is filled in: the key gives no more) */
+.chip-a[data-full="true"] {
+  padding: 0 1px;
+  border-radius: var(--radius);
+  background: var(--ink-2);
+  color: var(--surface);
+}
+
+/* 2.5, the last key: a key like the others, set off from the whole numbers in a column of its own;
+   before it on its own line, in label ink, its label: "not whole: [2.5]", there in every state */
+.tray-nums .chip-odd {
+  grid-column: 8;
+  grid-row: 2;
+  margin-left: var(--sp-2);
+}
+
+/* (the second row of keys starts under the first: the eighth column of the first row stays empty) */
+.tray-nums .chips > .chip:nth-child(8) {
+  grid-column-start: 1;
+}
+
+.chip-odd-l {
+  grid-column: 7;
+  grid-row: 2;
+  align-self: center;
+  font: 400 var(--fs-1) / 12px var(--font-ui);
+  color: var(--ink-2);
+  text-align: right;
+}
+
+/* ---- the title bar of the list: the title, how many numbers are in, then Undo (always there, off
+   while there is nothing to take back), maths, All out ---- */
+.tray-list .panel-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-count {
+  flex: none;
+  font: 400 var(--fs-1) / var(--lh) var(--font-ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.tray-list .panel-tools {
+  flex: none;
+}
+
+.tray-list .maths-btn {
+  height: var(--ctl-h);
+}
+
+/* ---- the list takes what the panel has left. Three parts, none over another: its header; the box
+   its rows scroll in; the line that says what is out of sight. A row and the header share one set
+   of columns: the number, the lane of its wave, "out". ---- */
+.terms {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* (the columns' widths, for the head's line over the list and for the list itself) */
+.bench-left > .tray-list > .tray-body {
+  /* (the number's plate holds six characters in full: "−98.83") */
+  --num-w: 50px;
+  --out-w: 32px;
+  /* a row: two lines of one control height, 2 px above, between and below them, and its rule */
+  --row-h: 55px;
+}
+
+/* the list's head, 13 px, one line over the rows' own columns: "number", then what its wave is
+   (the line that speaks stands under it, then the ruler on the rows' top edge) */
+.terms-caprow {
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--num-w) minmax(0, 1fr);
+  column-gap: var(--sp-4);
+  box-sizing: border-box;
+  height: 13px;
+  padding: 0 var(--sp-4);
+  background: var(--st-raise);
+  font: 600 var(--fs-1) / 13px var(--font-ui);
+  color: var(--ink-2);
+}
+
+/* the rows' box: keeps its scrollbar's room, never scrolls sideways, and rests on a whole row (it
+   snaps to rows). While the list is longer than it, the list gives it the height of the whole rows
+   that fit (Tray.tsx sayMore), so no row is shown cut and the line under it takes the rest.
+   (position: the white dot's line is placed in it; overflow-anchor: a row put back above the ones in
+   sight, by Undo, comes into sight and is not scrolled past) */
+.tray-scroll {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-snap-type: y mandatory;
+}
+
+.terms[data-over="true"] > .tray-scroll {
+  flex: none;
+}
+
+/* the ruler's line, 16 px, on the rows' top edge (with the head's line, 13, the 29 px the header
+   had). It stands over the rows' columns: --bar-w is the room the box keeps for its scrollbar (set
+   by the list) */
+.terms-head {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  flex: none;
+  grid-template-columns: var(--num-w) minmax(0, 1fr) var(--out-w);
+  grid-template-rows: 13px;
+  column-gap: var(--sp-4);
+  box-sizing: border-box;
+  height: 16px;
+  padding: var(--sp-1) calc(var(--sp-4) + var(--bar-w, 0px)) 0 var(--sp-4);
+  /* (its rule stops where the rows' rules stop: short of the room kept for the scrollbar) */
+  background: linear-gradient(var(--line), var(--line)) left bottom / calc(100% - var(--bar-w, 0px)) 1px no-repeat, var(--st-raise);
+  font: 600 var(--fs-1) / 13px var(--font-ui);
+  color: var(--ink-2);
+}
+
+.terms-n {
+  grid-column: 1;
+  grid-row: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* the head's line after "number": what a row's wave is, with what rises and falls named in the
+   sentence, in its blue ("its wave: x, once round the hole"); the whole line is its own */
+.terms-cap {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  font-weight: 400;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.terms-cap > .c-x {
+  font-weight: 600;
+}
+
+/* by the ruler's first end, the name of the dot each wave carries there: its start */
+.terms-key {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  gap: var(--sp-1);
+  align-items: center;
+  justify-content: flex-end;
+  /* (room between its last letter and the line drawn round it when the foot speaks of it) */
+  padding-right: var(--sp-2);
+  font: 400 var(--fs-1) / 10px var(--font-ui);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.terms-key > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-a);
+}
+
+/* the ruler, as wide as the waves under it: its two ends named (0° and 360°: once round), and the
+   white dot's mark with its name where the dot stands along it */
+.terms-ticks {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  font: 400 var(--fs-1) / 10px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.terms-ticks > .tick-a,
+.terms-ticks > .tick-b {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+/* (on a spread round the white dot the two labels are words, "0° at the white dot" and "360° away":
+   in the words' own letters, which leave the two a clear space apart) */
+.tray-list:not([data-spread="stripes"]) .terms-ticks {
+  font-family: var(--font-ui);
+}
+
+/* (the first label, a bare "0°": it starts at the ruler's first end) */
+.terms-ticks > .tick-a {
+  left: 0;
+}
+
+.terms-ticks > .tick-b {
+  right: 0;
+}
+
+/* (the white dot's own words, when the dot stands near the first end, take the first label's place) */
+.terms-ticks:has(> .terms-dot.is-near) > .tick-a {
+  visibility: hidden;
+}
+
+.terms-ticks > .tick-a::after,
+.terms-ticks > .tick-b::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  width: 1px;
+  height: 3px;
+  background: var(--ink-3);
+}
+
+.terms-ticks > .tick-b::after {
+  left: auto;
+  right: 0;
+}
+
+/* the white dot on the ruler: the dot itself (white with a dark edge, as on the shape) on the ruler's
+   foot, at the head of its line down the lanes; its name and coordinate beside it */
+.terms-dot {
+  position: absolute;
+  top: 0;
+  height: 13px;
+}
+
+.terms-dot-o {
+  position: absolute;
+  left: -4px;
+  top: 9px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+/* (the dark page is the light one inverted: there the dot is drawn the other way round, so that it
+   shows white, as src/shape3d/engine.ts does for the dot on the shape) */
+html[data-theme="dark"] .terms-dot-o {
+  border-color: var(--surface);
+  background: var(--ink);
+}
+
+.terms-dot-t {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  font: 400 var(--fs-1) / 10px var(--font-ui);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.terms-dot.is-left .terms-dot-t {
+  left: auto;
+  right: 16px;
+}
+
+.terms-rows {
+  position: relative;
+}
+
+/* the white dot's line down the lanes: one element for the whole list, drawn only over each row's
+   lane (from 2 px into a row, one control height) */
+.terms-dotline {
+  position: absolute;
+  left: calc(var(--sp-4) + var(--num-w) + var(--sp-4));
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 1px;
+  background: repeating-linear-gradient(to bottom, transparent 0 var(--sp-1), var(--ink) var(--sp-1) calc(var(--sp-1) + var(--ctl-h)), transparent calc(var(--sp-1) + var(--ctl-h)) var(--row-h));
+  opacity: .7;
+  pointer-events: none;
+}
+
+.terms-empty {
+  padding: var(--sp-4);
+  font-size: var(--fs-2);
+  color: var(--ink-3);
+}
+
+/* a row, 55 px (--row-h). Line 1: the number, its wave, "out". Line 2: its amount and "starts at",
+   each named beside its box */
+.term {
+  display: grid;
+  grid-template-columns: var(--num-w) minmax(0, 1fr) var(--out-w);
+  grid-template-rows: var(--ctl-h) var(--ctl-h);
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-1);
+  align-items: center;
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-4);
+  border-bottom: 1px solid var(--line-2);
+  scroll-snap-align: start;
+}
+
+.term[data-fresh="true"] {
+  animation: fresh .9s ease-out;
+}
+
+/* the number put in: the one thing a row is. Plain text under the word "number", not a box (it is
+   not pressed) */
+.term-n {
+  overflow: hidden;
+  height: var(--ctl-h);
+  font: 600 var(--fs-3) / var(--ctl-h) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the wave, with, at its right end, the mark of which way the row's pair turns; and, over a wave
+   the row cannot draw, the words that say so */
+.term-lane {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  min-width: 0;
+  height: var(--ctl-h);
+}
+
+/* what a row cannot draw, said on it: the band or the level line runs the whole lane and the words
+   sit on its middle, on the same dark pill in every such row */
+.lane-note {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  /* (over the white dot's line down the lanes, which is 1: the line does not cut the words) */
+  z-index: 2;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--head);
+  font: 400 var(--fs-1) / 14px var(--font-ui);
+  color: var(--ink);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.term-rm {
+  display: block;
+  width: var(--out-w);
+  height: var(--ctl-h);
+}
+
+.term .term-out {
+  width: var(--out-w);
+  height: var(--ctl-h);
+  padding: 0;
+}
+
+.term-b {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.term-f {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+/* a row's two names, and the names of the lines of buttons under the list: one look, so a line of
+   buttons reads as "all" of what the row names */
+.term-l,
+.ops-l {
+  font: 500 var(--fs-1) / var(--ctl-h) var(--font-ui);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* the two values are boxes to type in, drawn as boxes, one width and height whatever they hold
+   ("2.35", "345.5°"), so typing never moves the + beside them (SPEC 57.2) */
+.tray-list .stepper button {
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+}
+
+.tray-list .stepper-field {
+  box-sizing: border-box;
+  width: calc(5ch + var(--sp-4));
+  min-width: 0;
+  height: var(--ctl-h);
+  margin: 0;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+}
+
+.tray-list .term-start .stepper-field {
+  width: calc(6ch + var(--sp-4));
+}
+
+.tray-list .stepper-field:hover {
+  border-color: var(--ink-3);
+}
+
+.tray-list .stepper-field:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* what is out of sight, while the list is longer than its box: a line at the list's foot, under the
+   room the whole rows leave */
+/* (the note stands directly under the last whole row; any height to spare is under the note) */
+.terms-more {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 14px;
+}
+
+/* (one line for both: how many rows are out of sight above, at its left, and below, at its right.
+   On the list's own ground, with no band of its own: a band read as a blank row, and the room
+   under it as a gap) */
+.terms-more-l {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 14px;
+  padding: 0 var(--sp-4);
+  font: 600 var(--fs-1) / 13px var(--font-ui);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.terms-below {
+  margin-left: auto;
+}
+
+/* ---- the wave of a row (SPEC 62.5): one lane, 24 px (WAVE_H in src/core/wave.ts); how tall it is
+   and how far it is slid is one transform on .w-move, written by the row or by a run's beat; the
+   dot at its left end marks where it starts ---- */
+.wave {
+  display: block;
+  overflow: hidden;
+  height: 24px;
+}
+
+.wave .w-mid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.wave .w-line {
+  fill: none;
+  stroke: var(--st-a);
+  stroke-linejoin: round;
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+/* a number below 0: its line is dashed (its x wave is its positive twin's; what differs, the way it
+   turns, is said under the list) */
+.wave[data-back="true"] .w-line,
+.wave[data-back="true"] .w-edge {
+  stroke-dasharray: 5 3;
+}
+
+.wave .w-band {
+  fill: var(--st-a);
+  stroke: none;
+  opacity: .34;
+}
+
+.wave .w-edge {
+  fill: none;
+  stroke: var(--st-a);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave .w-start {
+  fill: var(--st-a);
+}
+
+/* ---- what can be done to every row at once, 159 px: six lines of one control height, 2 px between
+   them as between a row's own two lines. Each line is named, in the first column, for what of a row
+   its buttons change; a line with no name carries on the line above. A button says its name, then
+   what it does in the row's words. ---- */
+.ops {
+  display: grid;
+  flex: none;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-auto-rows: var(--ctl-h);
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-1);
+  align-items: center;
+  box-sizing: border-box;
+  height: 159px;
+  padding: var(--sp-1) var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+
+.ops-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ops-row--more {
+  grid-column: 2;
+}
+
+.op-does {
+  margin-left: var(--sp-2);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.tbtn:disabled .op-does {
+  color: inherit;
+}
+
+/* (Smear's square: a raised 2 of a size that can be read) */
+.op-sq {
+  font-size: var(--fs-1);
+  line-height: 0;
+  vertical-align: 5px;
+}
+
+/* a button and what keeps it going, welded: one box in two halves with one rule between them (the
+   left half does one step; the right half, "keep on", keeps doing it, and reads "stop" meanwhile) */
+.op-pair {
+  display: flex;
+  flex: none;
+}
+
+.op-pair > .op {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.op-pair > .tbtn-run {
+  margin-left: -1px;
+  padding: 0 var(--sp-3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+/* a button that can carry more than one word in the same room (Shift's names in each spread; Run and
+   Stop): all of them in one place, those not in use unseen, so the button keeps one width (SPEC 28) */
+.op-two {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.op-two--mid {
+  justify-items: center;
+}
+
+.op-two > span {
+  grid-area: 1 / 1;
+}
+
+.op-two > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+/* SPEC 48.1: Code, a line of its own ("remainder"): "÷", its divisor's stepper, then the button */
+.ops-code {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+/* a line's name in two lines of the caption size ("amounts / and phases"), 13 px apart so that one
+   line's letters keep clear of the other's (the pair is centred on its line of buttons, a pixel
+   over it each way: the lines of buttons keep their height) */
+.ops-l--two {
+  line-height: 13px;
+  white-space: normal;
+}
+
+/* what the line under the head is speaking about. Something that is pressed is lit at its own edge
+   (a key, a button, a stepper without its label, Code's pair); a row carries a bar at its left end;
+   what is not pressed (a wave, the ruler, the dot's name) carries no mark: a ring there said
+   "press me" */
+.bench-left button[data-told="true"],
+.bench-left .term-rm[data-told="true"] > .tbtn,
+.bench-left .term-f[data-told="true"] .stepper,
+.bench-left .ops-code[data-told="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.bench-left .term-f[data-told="true"] .stepper,
+.bench-left .ops-code[data-told="true"] {
+  border-radius: var(--radius);
+}
+
+.bench-left .term[data-told="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.ops-code .stepper-v {
+  min-width: calc(1ch + var(--sp-4));
+  text-align: center;
+}
+
+/* ---- the one slot of the column: what the pointer is on, in view ---- */
+.tray-slot {
+  flex: none;
+  padding: 0 var(--sp-4) var(--sp-2);
+}

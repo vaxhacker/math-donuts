@@ -1,0 +1,14 @@
+/* The whole function in the top formula bar (src/fn/FnPanel.tsx). Colours only from the page's
+   variables. (The rules of the two function panels went to mothball/src/fn/fn.css: SPEC 63.1.) */
+.fn-sup{font-size:.72em;line-height:0;vertical-align:.5em;font-weight:inherit}
+
+/* FnBar: the two sums of the top formula bar. Each is one piece of the bar's second line (laid out in
+   src/app/styles.css: x after its "hear" button, y after its own) and stays whole; a piece too long
+   for its place ends in "…", its whole in its tip. The rows named on the first line are a piece of
+   the same kind. A power is written at the smallest size the page prints (11 px), raised. */
+.fnbar{display:contents}
+.fnbar-part{white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fnbar-x{grid-column:2;grid-row:1;color:var(--x-ink)}
+.fnbar-y{grid-column:4;grid-row:1;color:var(--y-ink)}
+.fnbar .fx-n{font-weight:700}
+.fnbar .fn-sup{font-size:var(--fs-1);line-height:0;vertical-align:.45em}

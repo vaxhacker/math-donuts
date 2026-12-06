@@ -1,0 +1,508 @@
+/* "Pull a number out" (SPEC.md section 21), in the look of LOOK.md. Only pull- classes are defined
+   here; the shared chrome (.panel, .seg, .stepper, .tbtn, .fx, .fig, .num) comes from styles.css,
+   src/ui/kit.css (the plots) and src/ui/fx.css. The side dock is 340 to 460 px wide by default and
+   can be dragged to half the window: everything reads top to bottom, one column, and nothing scrolls
+   sideways. */
+
+.pull {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* ---------- controls ---------- */
+.pull-ctl {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.pull-ctl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+.pull-ctl-l {
+  font-size: var(--fs-2);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+/* one height whatever is in the shape (SPEC.md section 28): two rows of chips; the numbers past 8
+   that the shape holds add chips, and those scroll inside the box. (55 px is the room the two rows
+   had before the chips took the standard height: kept, so the panel keeps its height.) */
+.pull-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  grid-auto-rows: var(--ctl-h);
+  align-content: start;
+  gap: var(--sp-2);
+  position: relative;
+  flex: 1 1 100%;
+  height: 55px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* (4 px at the foot: the room of the dot under a number that is in the shape) */
+.pull-chip {
+  position: relative;
+  min-width: 0;
+  height: var(--ctl-h);
+  padding: 0 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 500 var(--fs-2)/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.pull-chip:hover {
+  border-color: var(--ink-3);
+}
+
+.pull-chip[aria-checked="true"] {
+  border-color: var(--accent);
+  font-weight: 600;
+  background: var(--sel);
+}
+
+.pull-chip-odd {
+  border-style: dashed;
+}
+
+/* a number that is in the shape now: a small dot under it (named in the key line under the chips) */
+.pull-chip-in::after,
+.pull-key-dot {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--st-ink);
+}
+
+.pull-chip-in::after {
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 2px);
+}
+
+.pull-key-dot {
+  display: inline-block;
+  margin-right: var(--sp-1);
+  vertical-align: 1px;
+}
+
+.pull-type {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.pull-type-in {
+  width: 7.5em;
+  height: var(--ctl-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 400 var(--fs-2) var(--font-mono);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.pull-type-in:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+/* the key, "or type" and a refusal share one row; the refusal takes what is left, one line, cut with
+   an ellipsis (whole in its tip), so it never moves anything */
+.pull-type-row {
+  flex-wrap: nowrap;
+}
+
+.pull-type-row .pull-type {
+  flex: none;
+}
+
+.pull-type-why {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 1.4em;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--bad);
+}
+
+.pull-n {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pull-go {
+  min-width: 100px;
+}
+
+.pull-note {
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+/* ---------- the result: one line of formula, in two lines' room (a longer one ends in "…", whole in its tip) ---------- */
+.pull-result {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--st-c);
+  background: var(--surface);
+}
+
+.pull-result.is-bad {
+  border-left-color: var(--st-bad);
+}
+
+.pull-said {
+  display: -webkit-box;
+  justify-self: stretch;
+  height: 36px;
+  margin: 0;
+  overflow: hidden;
+  font: 600 var(--fs-2)/18px var(--font-ui);
+  color: var(--ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pull-take-tip {
+  display: inline-block;
+}
+
+.pull-take-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.pull-shelf-row {
+  flex-wrap: nowrap;
+  justify-self: stretch;
+}
+
+.pull-shelf {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+
+.pull-shelf-row .tbtn {
+  flex: none;
+}
+
+/* ---------- sections ---------- */
+.pull-sec {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-2);
+}
+
+/* how, at your position: the three steps as a table of three rows (step, what, the numbers); every
+   cell has the room of its longest case at the dock's default widths (a long sum in row 2 wraps into
+   its fourth line), so the table keeps one height whatever k, N, the shape and your position are.
+   (11 px, the smaller neighbour of the 11.5 it had: the cells' room was measured for that size, and
+   the larger one could wrap a long case into a line the cell has no room for. 2 px above the words
+   and 4 under: the 3 and 3 of before, so no row changes height.) */
+.pull-steps {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-1);
+  line-height: 15px;
+  color: var(--ink);
+}
+
+.pull-steps th,
+.pull-steps td {
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  border: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pull-steps thead th {
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--head);
+}
+
+.pull-steps th:nth-child(1),
+.pull-steps td:nth-child(1) {
+  width: 36px;
+}
+
+.pull-steps th:nth-child(2),
+.pull-steps td:nth-child(2) {
+  width: 36%;
+}
+
+.pull-steps td:nth-child(2) {
+  color: var(--ink-2);
+}
+
+.pull-ln {
+  overflow-wrap: anywhere;
+}
+
+/* whole pixels, so the rows never land between pixels and nudge what is under the panel */
+.pull-r0 .pull-cell,
+.pull-r1 .pull-cell,
+.pull-r3 .pull-cell {
+  height: 30px;
+}
+
+/* row 2: the sum (two lines at most: "−99 × 359.9° = −35630.1°: forward by 98 × 360° + 350.1°"),
+   the pair, the direction (two lines at the narrower dock) */
+.pull-r2 .pull-cell {
+  height: 75px;
+}
+
+@media (min-width: 1770px) {
+  .pull-r2 .pull-cell {
+    height: 60px;
+  }
+}
+
+.pull-step {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border: 1px solid var(--st-axis);
+  border-radius: 50%;
+  font: 600 var(--fs-1)/1 var(--font-mono);
+}
+
+/* "Go once round" and the choice of figure, over the figure */
+.pull-figrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.pull-fig-pick {
+  flex: none;
+}
+
+/* one slot for either figure (SPEC.md section 35): the room of the taller one at this width (the
+   sheet is square, up to 380 px wide, under a title of two lines; the three plots are 380 to 400 px) */
+.pull-fig {
+  display: grid;
+  align-content: start;
+  min-height: max(400px, calc(min(100cqw, 380px) + 30px));
+}
+
+/* ---------- the sheet ---------- */
+.pull-sheet {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.pull-sheet-t {
+  width: 100%;
+  max-width: 420px;
+  font: 600 var(--fs-2)/16px var(--font-ui);
+  text-align: center;
+  color: var(--st-ink);
+}
+
+.pull-paper {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+}
+
+.pull-fig .pull-paper,
+.pull-fig .pull-sheet-t {
+  max-width: 380px;
+}
+
+.pull-paper-live {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pull-gp-label {
+  font: 400 var(--fs-1) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  fill: var(--st-ink);
+}
+
+.pull-gp-step {
+  font-weight: 600;
+}
+
+/* ---------- why it works ---------- */
+/* (11 px, as the steps' table above it in the same panel, and the box keeps the opening mix whole;
+   2 px above the words and 4 under, as there) */
+.pull-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-1);
+  line-height: var(--lh);
+}
+
+.pull-table th,
+.pull-table td {
+  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  border: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.pull-table thead th {
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--head);
+}
+
+.pull-table th:nth-child(1),
+.pull-table td:nth-child(1) {
+  width: 27%;
+}
+
+.pull-table th:nth-child(3),
+.pull-table td:nth-child(3) {
+  width: 22%;
+}
+
+/* at the wider dock a pair like (0.01, −0.42) and "its own average" fit one line, so the opening mix
+   pulled for 2.5 fits the box whole */
+@media (min-width: 1770px) {
+  .pull-table th:nth-child(1),
+  .pull-table td:nth-child(1) {
+    width: 25%;
+  }
+
+  .pull-table th:nth-child(3),
+  .pull-table td:nth-child(3) {
+    width: 26%;
+  }
+}
+
+.pull-table tr.is-kept td {
+  background: var(--sel);
+}
+
+.pull-table-more td {
+  color: var(--ink-3);
+}
+
+.pull-table tfoot th,
+.pull-table tfoot td {
+  border-top: 2px solid var(--line);
+  font-weight: 600;
+}
+
+.pull-table tfoot td.num {
+  color: var(--c-ink);
+}
+
+/* Nothing in this panel changes height with k, N, the list or your position (SPEC.md section 28):
+   each part that changes has the room of its longest real case, measured at the dock's default
+   widths (359 px at a 1440 px window, 445 px at 1920); the parts that grow with the list are boxes
+   of one height that scroll inside. */
+.pull-table-box {
+  height: 138px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* the table: the room of the opening mix whole (two rows and the total) at the dock's default width */
+@media (max-width: 1769px) {
+  .pull-table-box {
+    height: 176px;
+  }
+}
+
+.pull-table-box thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.pull-none {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+/* ---------- the three plots (the plot box and its text are the kit's) ---------- */
+.pull-row-t {
+  font: 600 var(--fs-1) var(--font-ui);
+  white-space: pre;
+  fill: var(--st-ink);
+}
+
+/* the read-out at your position, in each plot's title band (never over the data) */
+.pull-read {
+  font: 600 var(--fs-1) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  fill: var(--st-ink);
+}
+
+.pull-read-l {
+  font: 400 var(--fs-1) var(--font-ui);
+  fill: var(--st-dim);
+}
+
+.pull-tx {
+  fill: var(--x-ink);
+}
+
+.pull-ty {
+  fill: var(--y-ink);
+}
+
+.pull-tab {
+  font-variant-numeric: tabular-nums;
+}
+
+/* the parts that follow your position: their text changes do not lay out the rest of the dock again */
+.pull-cell {
+  contain: layout;
+}

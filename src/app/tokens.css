@@ -1,0 +1,45 @@
+/* The tokens (SPEC.md section 65.2): the one place a raw size, space or control height is written.
+   Loaded first (scripts/build.mjs FIRST). Every other sheet takes its values from here, and
+   src/app/css.test.ts fails when a raw one comes back. The page's colours are still in
+   src/app/styles.css; they move here in stage 2 (65.9). */
+
+:root {
+  /* type: captions, table headers and tick labels; controls, values and labels (the default);
+     panel titles and the formula bar; figure titles */
+  --fs-1: 11px;
+  --fs-2: 12px;
+  --fs-3: 13px;
+  --fs-4: 16px;
+  /* the guide bar's line on his 3840 screen, read from a metre away (SPEC.md section 51) */
+  --fs-5: 20px;
+  --lh: 1.35;
+
+  /* space */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  /* the room between groups, only where 20 px or more was there before */
+  --sp-7: 24px;
+
+  /* controls: one height for everything he presses (every button, field and chip, the − and + of a
+     stepper, a row's ×, a "maths" button, a fold arrow), so nothing is under 24 × 24 */
+  --ctl-h: 24px;
+
+  /* a panel's title bar, one height for all (SPEC.md 65.2: title and content both 8 px in). The
+     panel heads are still written in src/app/styles.css; they take this in stage 2 */
+  --head-h: 26px;
+
+  /* edges */
+  --radius: 3px;
+  --border: 1px solid var(--line);
+
+  /* the guides' light (src/learn/learn.css): one colour the page uses for nothing else, not the
+     blue of "selected", the x blue, the y orange or the lilac of the lines. The dark page is the
+     light one inverted with its hues turned back (src/app/dark.css), so this gold reads as a bright
+     gold there. */
+  --lit: #b07d00;
+  --lit-soft: rgba(176, 125, 0, 0.3);
+}

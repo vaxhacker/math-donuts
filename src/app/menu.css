@@ -1,0 +1,37 @@
+/* A long menu (the presets) scrolls inside the room the window gives it instead of running off the
+   page. */
+
+.menu {
+  max-height: min(var(--radix-popover-content-available-height, 80vh), 86vh);
+  overflow-y: auto;
+}
+
+/* "More ▾" after the eight shape buttons (SPEC.md section 44.1): every label it can show is laid in
+   one grid cell and all but the one in use are hidden, so the button is as wide as its longest label
+   in every state and the strip never changes width (section 28). */
+.shape-more {
+  padding: 0 var(--sp-3);
+}
+
+.shape-more-cell {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.shape-more-cell > span {
+  grid-area: 1 / 1;
+}
+
+.shape-more-cell > .is-ghost {
+  visibility: hidden;
+}
+
+.menu.menu-shapes {
+  width: max-content;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.menu.menu-shapes button[aria-pressed="true"] {
+  background: var(--sel);
+}

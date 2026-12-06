@@ -1,0 +1,273 @@
+/* Graph paper (src/ui/GraphPaper.tsx) and the graph-paper figure panel (src/plane/).
+   The look is LOOK.md: white axes, thin borders, square corners. The panel chrome (.panel,
+   .panel-head, .tbtn, .props, .datatip, .num …) comes from src/app/styles.css. */
+
+/* ---------- GraphPaper ---------- */
+.gp {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  background: var(--st-bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gp-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* while a run is on, the arrows' sheet in its own layer: moved every frame, it must not have its part
+   of the page rastered again (SPEC 54.1); only then, so that still it is drawn exactly as before */
+.running .plane .gp-svg {
+  will-change: transform;
+}
+
+.gp-handle:focus {
+  outline: none;
+}
+
+.gp-tip {
+  z-index: 3;
+  box-sizing: border-box;
+  padding: 0;
+  will-change: transform;
+}
+
+.gp-tip-t {
+  padding: var(--sp-1) var(--sp-3);
+  overflow: hidden;
+  border-bottom: 1px solid var(--st-grid);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  color: var(--st-ink);
+  background: var(--st-raise);
+}
+
+.gp-tip dl {
+  padding: var(--sp-1) var(--sp-3);
+}
+
+.gp-tip .gp-tx {
+  color: var(--x-ink);
+}
+
+.gp-tip .gp-ty {
+  color: var(--y-ink);
+}
+
+/* ---------- the arrows at the white dot (the right figure of the row, SPEC.md section 36) ---------- */
+/* One height in both tabs and for any list (section 28): the corkscrew's box beside it is 430 px, plus
+   its one line, so this is 452 px; the sheet is at most that wide, the table takes the rest. */
+.plane-fig {
+  display: grid;
+  grid-template-columns: minmax(0, 430px) minmax(372px, 1fr);
+  align-items: start;
+  gap: var(--sp-4);
+  min-width: 0;
+  height: 452px;
+}
+
+.plane-fig > * {
+  min-width: 0;
+}
+
+.plane-sheet {
+  width: 100%;
+  max-width: 430px;
+  border: 1px solid var(--line-2);
+}
+
+.plane-side {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  min-width: 0;
+  max-height: 452px;
+  overflow: hidden;
+}
+
+.plane-fig-two .plane-side {
+  overflow-y: auto;
+}
+
+.plane-go-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: var(--ctl-h);
+}
+
+.plane-table {
+  table-layout: fixed;
+  font-size: var(--fs-2);
+}
+
+.plane-table th,
+.plane-table td {
+  height: 19px;
+  padding: var(--sp-1) var(--sp-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plane-table td.num {
+  font-size: var(--fs-1);
+  text-align: right;
+}
+
+.plane-table td.plane-at {
+  text-align: left;
+}
+
+.plane-table th:nth-child(2) {
+  width: 44px;
+}
+
+.plane-table th:nth-child(3) {
+  width: 122px;
+}
+
+.plane-table th:nth-child(4),
+.plane-table th:nth-child(5) {
+  width: 46px;
+}
+
+.plane-table tr[aria-hidden="true"] td {
+  border-bottom-color: transparent;
+}
+
+.plane-table thead th:nth-child(n + 2) {
+  text-align: right;
+}
+
+.plane-table thead th:nth-child(3) {
+  text-align: left;
+}
+
+.plane-table tfoot th {
+  border-top: 1px solid var(--line);
+  font: 600 var(--fs-2)/1.3 var(--font-ui);
+  text-align: left;
+  color: var(--ink);
+  background: var(--st-raise);
+}
+
+.plane-table tfoot td {
+  background: var(--st-raise);
+}
+
+.plane-more td {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+
+/* ---------- tool rows: captioned groups separated by thin rules ---------- */
+.plane-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--head);
+}
+
+/* (4 px above and below: the 5 and 3 of before) */
+.plane-tools-g {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-right: 1px solid var(--line);
+}
+
+.plane-tools-g:last-child {
+  border-right: 0;
+}
+
+.plane-tools-c {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.plane-cap {
+  font: 500 var(--fs-1)/1.2 var(--font-ui);
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--ink-3);
+}
+
+.plane-tgroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+/* buttons whose words change keep the room of their longest words, so nothing beside them moves */
+.plane-go {
+  min-width: 100px;
+}
+
+.plane-status {
+  min-width: 15ch;
+  font: 500 var(--fs-2) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* the protractor: the button that shows it (TwoPairs.tsx) and the row of its two pickers (parts.tsx)
+   share this class */
+.plane-prot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 96px;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.plane-prot-l {
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+}
+
+/* ---------- property table extras: headings and written-out working span both columns ---------- */
+.plane-props {
+  border-top: 1px solid var(--line);
+}
+
+.plane-props dt {
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.plane-subh {
+  grid-column: 1 / -1;
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  font: 600 var(--fs-2)/1.3 var(--font-ui);
+  color: var(--ink);
+  background: var(--st-raise);
+}
+
+.plane-subh span {
+  margin-left: var(--sp-3);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.plane-work {
+  grid-column: 1 / -1;
+  padding: var(--sp-1) 0 var(--sp-2) var(--sp-5);
+  font: 400 var(--fs-2)/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}

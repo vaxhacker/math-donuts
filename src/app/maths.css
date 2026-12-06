@@ -1,0 +1,189 @@
+/* "The maths used" (SPEC.md section 31): the block of src/views/MathsUsed.tsx (`MathsUsed`,
+   `MathsSteps`, `DashLine`, `FixedText`) and of src/app/MathsUsed.tsx (`MathsUsed`, `Say`). Each
+   caller sets the block's height, so the block never changes the panel's height (section 28): the
+   steps scroll inside it when the room is short (the heading then says so), the kernel line always at
+   the bottom. (These were two sheets, src/views/views.css and this one, with the same class names;
+   the rules here are what the two together gave.) */
+
+.mu {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: start;
+  gap: var(--sp-1);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: 1px solid var(--line-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* the heading has the room of two lines whatever its words (so a long "for the bar at …" wraps,
+   never cut) */
+.mu-h {
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  overflow: hidden;
+  font: 600 var(--fs-2)/16px var(--font-ui);
+  color: var(--ink);
+}
+
+.mu-line .mu-h {
+  height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mu-sub {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.mu-mid {
+  display: grid;
+  position: relative;
+  min-height: 0;
+}
+
+.mu-body {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  min-height: 0;
+  padding-right: var(--sp-1);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.mu-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "more below: scroll", over the foot of a box that holds more than its room */
+.mu-more,
+.fixtext-more {
+  position: absolute;
+  right: 14px;
+  bottom: 0;
+  padding: 0 var(--sp-2);
+  font: 400 var(--fs-1)/1.4 var(--font-ui);
+  white-space: nowrap;
+  color: var(--ink-3);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.mu .fx-title {
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.mu .fx-lines {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-2);
+  line-height: 1.45;
+}
+
+.mu .fx-formula {
+  min-width: 10ch;
+}
+
+/* a plain note inside a formula line (`Say`) */
+.mu-say {
+  font-family: var(--font-ui);
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+
+.mu-steps {
+  display: grid;
+  gap: 1px;
+}
+
+.mu-steps-t {
+  font: 600 var(--fs-2)/1.3 var(--font-ui);
+  color: var(--ink-2);
+}
+
+.mu-steps ul {
+  margin: 0;
+  padding: 0 0 0 var(--sp-5);
+  list-style: disc;
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.mu-steps li {
+  margin: 0;
+}
+
+.mu-p {
+  margin: 0;
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.mu-adj ul {
+  margin: var(--sp-1) 0 0;
+  padding: 0 0 0 var(--sp-5);
+  font-size: var(--fs-2);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.mu-adj li b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* the kernel line: the room of three lines, two when it says none is used */
+.mu-kernel {
+  height: 4.2em;
+  margin: 0;
+  overflow-y: auto;
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  white-space: normal;
+  color: var(--ink);
+}
+
+.mu-kernel.is-none {
+  height: 2.8em;
+}
+
+.mu-kernel b {
+  font-weight: 600;
+}
+
+/* a box that scrolls says how much it holds, in a line of one height */
+.mu-count {
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-2);
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+}
+
+/* text whose length changes, in a box of one height (src/views/MathsUsed.tsx `FixedText`) */
+.fixtext {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.fixtext-in {
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.fixtext-in:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

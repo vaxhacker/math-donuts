@@ -1,0 +1,63 @@
+/* Typed entry, the number chart and its rules (SPEC.md sections 23.1, 34). Colours from the page's
+   tokens only; the prime mark is a shape (a solid corner), not a colour. */
+
+/* typed entry: in the third row of "Numbers", beside the "2.5" chip (why a number is refused is said
+   in the panel's slot) */
+.type-num{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink-2);min-width:0}
+.type-num-box{width:58px;height:24px;padding:0 5px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);font:500 12px var(--font-mono);text-align:right}
+.type-num-box::placeholder{color:var(--ink-3);font-size:11px}
+.type-num-box:hover{border-color:var(--ink-3)}
+.type-num-box:focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent)}
+.type-num-box[aria-invalid="true"]{border-color:var(--bad)}
+
+/* the chart */
+.nchart{display:grid;gap:5px}
+/* the key: one line (SPEC.md section 34) */
+.nc-key{display:flex;align-items:center;gap:0 8px;height:16px;font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;min-width:0}
+.nc-key>span{display:inline-flex;align-items:center;gap:4px}
+.nc-key-in{display:block!important;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.nc-key-shades{flex:none;gap:1px!important}
+.nc-sw{position:relative;display:inline-block;width:14px;height:12px;border:1px solid var(--line);border-radius:2px;background:var(--surface);overflow:hidden}
+.nc-sw-prime::before{content:"";position:absolute;left:0;top:0;border-top:6px solid var(--ink);border-right:6px solid transparent}
+.nc-sw-step{width:auto;min-width:18px;height:14px;padding:0 2px;font:600 9px/12px var(--font-mono);font-style:normal;text-align:center}
+
+.nc-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;user-select:none;-webkit-user-select:none;touch-action:none}
+.nc{position:relative;height:26px;min-width:0;padding:0;border:1px solid var(--line);border-radius:2px;background:var(--surface);color:var(--ink);cursor:pointer;overflow:hidden;display:block;text-align:center}
+.nc:hover{border-color:var(--ink-3)}
+.nc:focus-visible{outline:2px solid var(--accent);outline-offset:0;z-index:1}
+.nc-n{display:block;font:500 11px/24px var(--font-mono);font-variant-numeric:tabular-nums}
+/* in the shape: one grey, darker with the amount, in five clear steps (1, 2, 3–4, 5–7, 8+). Made
+   from the page's own ink and surface, so the Dark switch's inversion turns it round with the rest.
+   Dark text on the two light steps, light text on the three dark ones. */
+.nchart [data-lv="1"]{--lvbg:color-mix(in srgb,var(--ink-2) 30%,var(--surface));--lvfg:var(--ink);--lvedge:var(--ink-3)}
+.nchart [data-lv="2"]{--lvbg:color-mix(in srgb,var(--ink-2) 54%,var(--surface));--lvfg:var(--ink);--lvedge:var(--ink-3)}
+.nchart [data-lv="3"]{--lvbg:color-mix(in srgb,var(--ink-2) 78%,var(--surface));--lvfg:var(--surface);--lvedge:var(--ink-2)}
+.nchart [data-lv="4"]{--lvbg:var(--ink-2);--lvfg:var(--surface);--lvedge:var(--ink-2)}
+.nchart [data-lv="5"]{--lvbg:var(--ink);--lvfg:var(--surface);--lvedge:var(--ink)}
+.nc[data-lv],.nc-sw[data-lv]{background:var(--lvbg);border-color:var(--lvedge);color:var(--lvfg)}
+.nc[data-lv]:hover{border-color:var(--ink)}
+/* the prime mark: a small solid corner, dark on an empty cell and light on a filled one */
+.nc[data-prime]::before{content:"";position:absolute;left:0;top:0;border-top:6px solid var(--ink);border-right:6px solid transparent}
+.nc[data-prime][data-lv="3"]::before,.nc[data-prime][data-lv="4"]::before,.nc[data-prime][data-lv="5"]::before{border-top-color:var(--surface)}
+/* an amount other than 1, written small; a cell that shows one keeps its own number at the left, so
+   a two-figure count ("12") never sits on top of it */
+.nc-a{position:absolute;right:2px;bottom:0;font:600 9px/11px var(--font-mono);letter-spacing:-.03em}
+.nc[data-amt] .nc-n{line-height:14px;text-align:left;padding-left:2px;letter-spacing:-.3px}
+/* "wide: − 10 +" in the title bar */
+.nc-wide{display:inline-flex;align-items:center;gap:4px;flex:none}
+
+/* the rules. Every line has a fixed height, so nothing in the panel (or under it) moves when a rule
+   is pressed, the number is stepped, or a rule is pointed at. */
+.nr{display:grid;gap:4px}
+.nr-caption{font-size:11px;font-weight:600;color:var(--ink-2);line-height:16px}
+.nr-caption-2{margin-top:2px;padding-top:4px;border-top:1px solid var(--line-2)}
+.nr-row{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;min-width:0}
+.nr .tbtn{padding:0 6px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.nr-k{margin-left:auto;display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+/* a label as wide as its longest form: the two stacked in one grid cell, the longest unseen */
+.fx-label{display:inline-grid}
+.fx-label>*{grid-area:1/1;white-space:nowrap}
+.fx-sizer{visibility:hidden}
+.nr .nr-undo{margin-left:auto;flex:0 1 auto;min-width:0;max-width:112px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+/* the terms the chart cannot show, named in one line (whole in its tip); empty, it keeps its place */
+.nr-off{height:16px;margin:0;font-size:11.5px;line-height:16px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

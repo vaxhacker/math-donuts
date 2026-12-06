@@ -1,0 +1,120 @@
+/* Formula lines (src/ui/Fx.tsx): the function being used, written out. Nothing prints over anything
+   at any width: a value too wide for the rest of its line goes to a line of its own, and wraps
+   there only if it is wider than the whole block (SPEC.md section 34). */
+
+.fx {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.fx-title {
+  font: 600 var(--fs-2)/1.3 var(--font-ui);
+  color: var(--ink-2);
+}
+
+.fx-lines {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  font: 400 var(--fs-2)/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--code-bg);
+}
+
+.fx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--sp-2);
+  min-width: 0;
+}
+
+.fx-name {
+  flex: 0 0 auto;
+  min-width: var(--fx-name, 2ch);
+  max-width: 100%;
+  font-weight: 600;
+  text-align: right;
+}
+
+.fx-formula {
+  flex: 1 1 0;
+  min-width: min(12ch, 100%);
+  overflow-wrap: anywhere;
+}
+
+.fx-formula::before {
+  content: "= ";
+  color: var(--ink-3);
+}
+
+.fx-row.is-more .fx-formula::before,
+.fx-name:empty + .fx-formula::before {
+  content: "";
+}
+
+/* a line with no name (a block of plain lines) starts at the left */
+.fx-row:not(.is-more) > .fx-name:empty {
+  display: none;
+}
+
+.fx-value {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fx-value::before {
+  content: "= ";
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.fx-x {
+  color: var(--x-ink);
+}
+
+.fx-y {
+  color: var(--y-ink);
+}
+
+.fx-c {
+  color: var(--c-ink);
+}
+
+.fx-n {
+  font-weight: 600;
+}
+
+.fx-note {
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  color: var(--ink-2);
+}
+
+/* a block whose names are long (the rules, the operations in a narrow place): each name on its own
+   row above its formula, with no "=" after it */
+.fx.mbox-stack .fx-row {
+  margin-top: var(--sp-1);
+}
+
+.fx.mbox-stack .fx-row:first-child {
+  margin-top: 0;
+}
+
+.fx.mbox-stack .fx-name {
+  flex-basis: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--fs-2);
+  text-align: left;
+}
+
+.fx.mbox-stack .fx-formula::before {
+  content: "";
+}

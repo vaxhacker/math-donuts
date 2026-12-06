@@ -1,0 +1,11 @@
+/* Telemetry (SPEC.md section 29): the one plain line at the very bottom of the page saying what is
+   recorded. In normal flow, after everything else; small and quiet. The Dark switch inverts the whole
+   page, so the page's own tokens keep it readable in both. */
+
+.tm-note {
+  max-width: 2200px;
+  margin: 0 auto;
+  padding: 0 var(--sp-5) var(--sp-5);
+  font: 400 var(--fs-2)/1.4 var(--font-ui);
+  color: var(--ink-2);
+}
