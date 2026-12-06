@@ -41,7 +41,8 @@ export function tripName(shape: (typeof SHAPES)[keyof typeof SHAPES], on: boolea
     : loop === 'u' ? (loopTurns(shape, 'u') === 2 ? `${U.plain}, 0° to 720°` : `${U.plain}, ${rangeOf(U)}`) : `${V.plain}, ${rangeOf(V)}`;
 }
 
-export function PositionMode() {
+/** `table`: the table of arrows beside the sheet (not in the right column: the maths box has it). */
+export function PositionMode({ table = true }: { table?: boolean } = {}) {
   const shapeId = useStore((s) => s.shapeId);
   // (while a Run is on, the figure is drawn 10 times a second with the text's list, and between those
   // its arrows, the stored pair and the tip's path are moved in place on the figures' beat: SPEC 54.1)
@@ -320,7 +321,7 @@ export function PositionMode() {
   const shown = tRows.map((r, i) => ({ r, i })).filter(({ i }) => named.has(liveTerms[i]!.id));
 
   return (
-    <div className="plane-fig">
+    <div className={'plane-fig' + (table ? '' : ' plane-fig-dock')}>
       <div className="plane-sheet" onKeyDownCapture={onKeyCapture}>
         <GraphPaper
           extent={extent}
@@ -337,6 +338,7 @@ export function PositionMode() {
           <button type="button" className="tbtn plane-go" aria-pressed={!!walk} onClick={go} disabled={constant && !walk}>{goWord}</button>
           <span className="plane-status">{U.plain} {fmtCoord(here.u, U.unit)}</span>
         </div>
+        {table ? (
         <table className="tbl plane-table" aria-label="Each arrow, and the arrows added tip to tail">
           <thead>
             <tr><th>arrow</th><th>length</th><th>points at</th><th className="c-x">x</th><th className="c-y">y</th></tr>
@@ -370,6 +372,7 @@ export function PositionMode() {
             </tr>
           </tfoot>
         </table>
+        ) : null}
       </div>
     </div>
   );

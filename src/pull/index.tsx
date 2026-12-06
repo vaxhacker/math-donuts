@@ -17,6 +17,7 @@
    moving your position re-renders those and nothing else. */
 
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { SHAPES, fmtNum, isWhole, lengthOf, directionOf, stripLineNote, NUMBER_LIMIT, type Coord, type Pair, type ShapeInfo, type Term } from '../core';
 import { pairOnLine, loopAngle, type Axis } from '../core/analyse';
 import { lineCloses, lineJoins, lineNumber, lineRows, pullFromRows, sheetPositions, pullOnLine, takeOutBlock, termAverages, turnBack, turnOf, turnedAt } from '../core/pull';
@@ -30,6 +31,7 @@ import { arrowKeys, pick } from '../views/common';
 import { coordAt, coordGoing, coordPlain, coordTick } from '../views/words';
 import { Steps, type StepsData } from './Steps';
 import { Paper, type PaperData } from './Paper';
+import { usePlaneMaster } from '../plane/master';
 import { usePull, useCalmPosition, goOnceRound, takeOutNow, putAllBack, everyRows } from './state';
 import {
   resultLine, resultText, blockWords, shelfWords, pulledName, whyTable, turnWords, directionWords, lineGoesRound, pairOrZero, deg,
@@ -91,7 +93,12 @@ function PullBody() {
   const N = usePull((s) => s.N);
   const shelf = usePull((s) => s.shelf);
   const walking = usePull((s) => s.walkT !== null);
-  const figure = usePull((s) => s.figure);
+  // while this body is built (the panel open and in view) it is the complex plane's guest
+  const slot = usePlaneMaster((s) => s.slot);
+  useEffect(() => {
+    usePlaneMaster.getState().setGuest('pull');
+    return () => usePlaneMaster.getState().setGuest(null);
+  }, []);
   const [typed, setTyped] = useState('');
   const [typedWhy, setTypedWhy] = useState<string | null>(null);
   const chipBox = useRef<HTMLDivElement>(null);
@@ -247,17 +254,14 @@ function PullBody() {
             title={`${c.wraps ? 'Go once round' : 'Go once across'}: the white dot moves along the line. ${lineText}`}>
             {walking ? 'Stop' : c.wraps ? 'Go once round' : 'Go once across'}
           </button>
-          <span className="seg pull-fig-pick" role="radiogroup" aria-label="Figure">
-            <button type="button" role="radio" aria-checked={figure === 'sheet'} title="One stored pair and its turn, on graph paper" onClick={() => usePull.getState().setFigure('sheet')}>graph paper</button>
-            <button type="button" role="radio" aria-checked={figure === 'steps'} title="The three steps as plots along the whole line" onClick={() => usePull.getState().setFigure('steps')}>plots</button>
-          </span>
         </div>
-        {/* one slot of one height for either figure (SPEC.md sections 28 and 35) */}
+        {/* the three steps as plots along the whole line, here; one stored pair and its turn on graph
+            paper is drawn in the complex plane at the top of the column, as its guest (UX.md section 3:
+            one sheet of graph paper on this side, and this panel has none of its own) */}
         <div className="pull-fig">
-          {figure === 'sheet'
-            ? <Paper shape={shape} terms={terms} axis={axis} fixed={fixed} c={c} k={k} data={work.paper} />
-            : <Steps shape={shape} terms={terms} axis={axis} fixed={fixed} c={c} k={k} data={work.steps} onPick={pickTo} onKey={keys} />}
+          <Steps shape={shape} terms={terms} axis={axis} fixed={fixed} c={c} k={k} data={work.steps} onPick={pickTo} onKey={keys} />
         </div>
+        {slot ? createPortal(<Paper shape={shape} terms={terms} axis={axis} fixed={fixed} c={c} k={k} data={work.paper} />, slot) : null}
       </section>
 
       <section className="pull-sec" aria-label="Why it works">

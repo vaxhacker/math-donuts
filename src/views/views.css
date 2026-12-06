@@ -87,6 +87,11 @@
   }
 }
 
+/* the corkscrew alone in its row (the arrows moved to the right column: the complex plane) */
+.views-row.views-row-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* ---------- a figure's body inside its fold panel ---------- */
 .views-body {
   display: grid;

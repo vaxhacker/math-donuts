@@ -10,6 +10,7 @@ import { MeasurePanel } from '../shape3d/Measure';
 import { Tray } from '../tray/Tray';
 import { ShapeView, DROP_ID } from '../shape3d/ShapeView';
 import { Readout } from '../inspect/Readout';
+import { PlanePanel } from '../plane';
 import { Views, DockPanels } from '../views';
 import { GuideBar } from '../learn';
 
@@ -67,7 +68,7 @@ function PageEnd() {
  *  Mac no scrollbar is drawn until it is scrolled, and at 1512 × 982 the column is four windows tall.
  *  The line has its own room under the column (it covers nothing) and keeps it when it has nothing to
  *  say; its words are the maths box's ("more below: scroll"). */
-function RightDock({ children }: { children: ReactNode }) {
+function RightDock({ top, children }: { top: ReactNode; children: ReactNode }) {
   const col = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   useEffect(() => {
@@ -83,6 +84,8 @@ function RightDock({ children }: { children: ReactNode }) {
   }, []);
   return (
     <div className="bench-rightwrap">
+      {/* the complex plane: pinned, the panels under it scroll (UX.md section 3) */}
+      <div className="bench-pinned">{top}</div>
       <div className="bench-col bench-right" ref={col}>{children}</div>
       <div className="bench-more" aria-hidden="true"><span style={more ? undefined : { visibility: 'hidden' }}>more below: scroll</span></div>
     </div>
@@ -203,7 +206,7 @@ export function App() {
               onPointerDown={dockDown} onPointerMove={dockMove} onPointerUp={dockUp} onPointerCancel={dockUp}
               onDoubleClick={() => { setDock(null); save(DOCK_KEY, null); }} onKeyDown={dockKey}
             />
-            <RightDock>
+            <RightDock top={<PlanePanel />}>
               <Readout />
               <MeasurePanel />
               <DockPanels />

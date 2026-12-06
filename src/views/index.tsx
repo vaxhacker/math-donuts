@@ -15,7 +15,6 @@ import { SHAPES } from '../core';
 import type { Axis } from '../core/analyse';
 import { useStore } from '../store';
 import { FoldPanel } from '../ui/FoldPanel';
-import { PlaneFigure, PLANE_TITLE } from '../plane';
 import { ViewLength } from './ViewLength';
 import { ViewDirection } from './ViewDirection';
 import { ViewCorkscrew, CorkTools, useCorkState } from './ViewCorkscrew';
@@ -97,12 +96,9 @@ export function Views(): JSX.Element {
           ))}
         </div>
         {/* the row of two: one height each, whatever is in the list (SPEC sections 28, 36) */}
-        <div className="views-row">
+        <div className="views-row views-row-one">
           <div className="views-cell" data-view="corkscrew">
             <FoldPanel id="dash-corkscrew" fig title="Corkscrew" tools={<CorkTools st={cork} />} nearMargin={NEAR}>{() => <ViewCorkscrew axis={axis} st={cork} />}</FoldPanel>
-          </div>
-          <div className="views-cell" data-view="arrows">
-            <FoldPanel id="dash-arrows" fig title={PLANE_TITLE} nearMargin={NEAR}>{() => <PlaneFigure />}</FoldPanel>
           </div>
         </div>
         {shown.length ? (

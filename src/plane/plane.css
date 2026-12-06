@@ -271,3 +271,66 @@
   overflow-wrap: anywhere;
   color: var(--ink);
 }
+
+/* ---------- the complex plane, pinned at the top of the right column (UX.md section 3) ----------
+   One height whoever draws in it: a line of words, the square sheet, one row of controls. The sheet's
+   side follows the window's height, so the panels under it keep room on a laptop. */
+.plane-master {
+  --plane-s: clamp(240px, 29vh, 340px);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--sp-2);
+  height: calc(var(--plane-s) + 62px);
+  padding: var(--sp-2) var(--sp-3) 0;
+  overflow: hidden;
+}
+
+.plane-master-t {
+  width: 100%;
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plane-fig.plane-fig-dock {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: auto;
+}
+
+.plane-fig-dock .plane-sheet {
+  width: var(--plane-s);
+  max-width: 100%;
+}
+
+.plane-fig-dock .plane-side {
+  width: var(--plane-s);
+  max-width: 100%;
+}
+
+/* a guest's sheet (Pull a number out): the same square, under its own two lines */
+.plane-guest {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.plane-guest[hidden] {
+  display: none;
+}
+
+.plane-guest .pull-paper {
+  width: var(--plane-s);
+  max-width: 100%;
+}
+
+.plane-guest .pull-sheet-t {
+  max-width: none;
+  height: 32px;
+  overflow: hidden;
+}

@@ -73,7 +73,7 @@ const FIXED: Record<string, Target> = {
   'panel:pull': { name: fixed('Pull a number out'), find: () => q('#fold-b-pull'), block: true, panel: 'pull' },
   'fig:shape': { name: (s) => `the ${SHAPES[s].noun}`, find: () => q('.stagebox'), block: true },
   'fig:corkscrew': { name: fixed('Corkscrew'), find: () => q('#fold-b-dash-corkscrew'), block: true },
-  'fig:arrows': { name: fixed('The arrows at the white dot'), find: () => q('#fold-b-dash-arrows'), block: true },
+  'fig:arrows': { name: fixed('The complex plane'), find: () => q('#fold-b-dash-arrows'), block: true },
   /* readings at the white dot (Position panel) */
   'read:pair': { name: fixed('stored pair'), find: reading('stored pair'), panel: 'position' },
   'read:length': { name: fixed('length'), find: reading('length'), panel: 'position' },
