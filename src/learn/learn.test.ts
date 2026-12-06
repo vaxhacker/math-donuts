@@ -309,7 +309,7 @@ const SENTENCES: Record<string, string[]> = {
     'The More menu again.',
     'Conoid, three folds: still pattern 2; here the surface is −0.1 high.',
     'The More menu again.',
-    'Horn torus: pattern 2 round the hole, the tube touching the centre. Usual names: Plücker’s conoid, horn torus.',
+    'Möbius strip: pattern 2, 2 times round a strip with a half twist. Usual name: Plücker’s conoid, the first two.',
   ],
   'spiral-ramp': [
     'An empty disc: every position stores (0, 0).',
@@ -352,8 +352,8 @@ const SENTENCES: Record<string, string[]> = {
   'not-whole': [
     'At 0° pattern 2.5 stores (1, 0). Once round, 2.5 × 360° = 900° would need (−1, 0) here: the red line.',
     'Just before the line, at 350°, the pair is (−0.91, 0.42): near (−1, 0), far from the (1, 0) just past it.',
-    'Flat sheet: nothing wraps, so there is no red line. Across 0.3 the pair is (0, −1).',
-    'At the far edge, across 1, the pair is (−1, 0), and nothing has to match it.',
+    'Flat sheet: nothing wraps, so no red line: the far edge has nothing to match. Across 0.3 the pair is (0, −1).',
+    'The More menu: the Möbius strip is in it.',
     'Möbius strip: going once round from across 0.3 lands across 0.7, on the other side of the middle.',
     'Once round from across 0.3 lands here at 0.7. Needed (0.4, 0), stored (0.4, 0): it joins up.',
   ],

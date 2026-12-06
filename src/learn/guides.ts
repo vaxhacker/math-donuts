@@ -509,8 +509,8 @@ const MAKE: Guide[] = [
       { press: 'open:more', light: ['list', 'dot'], say: 'Conoid: pattern {n} again, the same colours; here the surface is {h} high.', nums: (c) => ({ n: nOf(c, 0), h: N(shapeOf(c).point(c.s.probe.u, c.s.probe.v)[2]) }) },
       { press: 'more:conoid3', light: ['list'], say: 'The More menu again.', nums: () => ({}) },
       { press: 'open:more', light: ['list', 'dot'], say: 'Conoid, three folds: still pattern {n}; here the surface is {h} high.', nums: (c) => ({ n: nOf(c, 0), h: N(shapeOf(c).point(c.s.probe.u, c.s.probe.v)[2]) }) },
-      { press: 'more:horn', light: ['list'], say: 'The More menu again.', nums: () => ({}) },
-      { light: ['list', 'dot'], say: 'Horn torus: pattern {n} round the hole, the tube touching the centre. Usual names: Plücker’s conoid, horn torus.', nums: (c) => ({ n: nOf(c, 0) }) },
+      { press: 'more:mobius', light: ['list'], say: 'The More menu again.', nums: () => ({}) },
+      { light: ['list', 'dot'], say: 'Möbius strip: pattern {n}, {n} times round a strip with a half twist. Usual name: Plücker’s conoid, the first two.', nums: (c) => ({ n: nOf(c, 0) }) },
     ],
   }),
   // SPEC 55: relief by direction
@@ -661,15 +661,11 @@ export const GUIDES: Guide[] = [
         },
       },
       {
-        reach: at(1, 0.6), light: ['dot'],
-        say: 'Flat sheet: nothing wraps, so there is no red line. Across {u} the pair is {q}.',
+        press: 'open:more', light: ['dot'],
+        say: 'Flat sheet: nothing wraps, so no red line: the far edge has nothing to match. Across {u} the pair is {q}.',
         nums: (c) => ({ u: N(c.s.probe.u), q: P(dot(c)) }),
       },
-      {
-        press: 'shape:mobius', light: ['read:pair'],
-        say: 'At the far edge, across {u}, the pair is {q}, and nothing has to match it.',
-        nums: (c) => ({ u: N(c.s.probe.u), q: P(dot(c)) }),
-      },
+      { press: 'more:mobius', light: ['read:pair'], say: 'The More menu: the Möbius strip is in it.', nums: () => ({}) },
       {
         reach: at(0, 0.7), light: ['dot'],
         say: 'Möbius strip: going once round from across {s} lands across {s1}, on the other side of the middle.',
