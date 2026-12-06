@@ -1,20 +1,27 @@
 # Math Donuts
 
-The Donut Simulator: one big 3D shape (a donut, a sphere, a Möbius strip and more) that you drop
-whole numbers into. Each number is a wave on the shape; the picture shows what every place on the
-shape stores when the waves are added up.
+## ▶ [Click here to open the simulator](https://vaxhacker.github.io/math-donuts/)
 
-**Open it:** https://vaxhacker.github.io/math-donuts/
+It opens in your browser. Nothing to install.
 
-It is one self-contained HTML file. Nothing is installed, and the copy at that link records nothing
-and sends nothing.
+Or download [`index.html`](index.html) from this page and double-click it: that one file is the
+whole simulator, and it works offline.
 
-## Build it
+---
+
+**What it is.** The Donut Simulator: one big 3D shape (a donut, a sphere, a Möbius strip and more)
+that you drop whole numbers into. Each number is a wave on the shape; the picture shows what every
+place on the shape stores when the waves are added up.
+
+The copy at the link records nothing and sends nothing.
+
+## For developers
+
+The source is TypeScript, React and three.js, in `src/`. The files in `scripts/` are the build and
+check tools.
 
 ```
 npm install
 node scripts/build.mjs      # writes dist/donut-sim.html
 npm test
 ```
-
-TypeScript, React and three.js.
