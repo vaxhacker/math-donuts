@@ -86,8 +86,8 @@ describe('the inverted saddle (SPEC section 26.2)', () => {
 
 describe('more shapes, stage 1 (SPEC section 44.1 and 44.2)', () => {
   it('the eight stay in the row; the further shapes are under More; every shape is in one of them', () => {
-    expect(SHAPE_ROW).toEqual(['donut', 'tube', 'sheet', 'disc', 'saddle', 'saddleinv', 'sphere', 'mobius']);
-    expect(SHAPE_MORE).toEqual(['conoid', 'conoid3', 'horn']);
+    expect(SHAPE_ROW).toEqual(['horn', 'donut', 'tube', 'sheet', 'disc', 'saddle', 'saddleinv', 'sphere']);
+    expect(SHAPE_MORE).toEqual(['conoid', 'conoid3', 'mobius']);
     expect(SHAPE_IDS).toEqual([...SHAPE_ROW, ...SHAPE_MORE]);
     expect([...SHAPE_IDS].sort()).toEqual(Object.keys(SHAPES).sort());
   });

@@ -269,9 +269,9 @@ export function ringScale(s: Pick<Shape, 'family' | 'point'>): number {
 }
 
 /** The eight buttons of the SHAPE strip, in order. */
-export const SHAPE_ROW: ShapeId[] = ['donut', 'tube', 'sheet', 'disc', 'saddle', 'saddleinv', 'sphere', 'mobius'];
+export const SHAPE_ROW: ShapeId[] = ['horn', 'donut', 'tube', 'sheet', 'disc', 'saddle', 'saddleinv', 'sphere'];
 /** The further shapes, under the strip's "More ▾" menu (SPEC.md section 44.1), in order. */
-export const SHAPE_MORE: ShapeId[] = ['conoid', 'conoid3', 'horn'];
+export const SHAPE_MORE: ShapeId[] = ['conoid', 'conoid3', 'mobius'];
 /** Every shape: the strip's row, then those under "More". */
 export const SHAPE_IDS: ShapeId[] = [...SHAPE_ROW, ...SHAPE_MORE];
 

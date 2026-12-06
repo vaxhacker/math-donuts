@@ -95,3 +95,32 @@ export function mountShell(fallback: () => void): boolean {
   document.body.appendChild(frame);
   return true;
 }
+
+/** Never an old copy: a browser may show the page from its cache for minutes after a newer one is
+ *  served (GitHub Pages says ten). Once, as the page opens, the server is asked for the page's date
+ *  without the cache; if it is newer than this copy's, the page is loaded again, once for that date
+ *  (so it can never loop). The top window only; not from a file, not under automation. */
+export function keepFresh(): void {
+  try {
+    if (window.top !== window || navigator.webdriver) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    const KEY = 'donut-sim.fresh';
+    void fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then((r) => {
+      const lm = r.headers.get('last-modified');
+      if (!lm) return;
+      const served = Date.parse(lm), mine = Date.parse(document.lastModified);
+      if (!(served > mine + 1500)) return;
+      if (sessionStorage.getItem(KEY) === lm) return;
+      sessionStorage.setItem(KEY, lm);
+      location.reload();
+    }).catch(() => { /* offline: the copy in hand */ });
+  } catch { /* conveniences only */ }
+}
+
+/** When this copy of the page was built, for the status bar: "6 Dec 10:04". */
+export function builtAt(): string {
+  const t = new Date(document.lastModified);
+  if (Number.isNaN(t.getTime())) return '';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${t.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getMonth()]} ${two(t.getHours())}:${two(t.getMinutes())}`;
+}

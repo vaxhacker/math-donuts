@@ -1,10 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { applyTheme } from './app/Theme';
-import { mountShell, sayPageUp } from './app/scale';
+import { mountShell, sayPageUp, keepFresh } from './app/scale';
 import { initTelemetry } from './telemetry';
 
 applyTheme(); // light or dark, before the first paint
+keepFresh(); // a newer copy on the server replaces this one at once (src/app/scale.ts)
 
 function mountPage(): void {
   const el = document.getElementById('app');

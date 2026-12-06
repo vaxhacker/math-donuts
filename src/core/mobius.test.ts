@@ -4,7 +4,7 @@
 
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  SHAPES, SHAPE_IDS, SHAPE_ROW, wrapPosition, joinFailures, storedPair, isHalf, numberJoins, walkTurn, presetAvailable, PRESETS,
+  SHAPES, SHAPE_IDS, SHAPE_MORE, wrapPosition, joinFailures, storedPair, isHalf, numberJoins, walkTurn, presetAvailable, PRESETS,
   stripLineNote, roundFlips, betweenMove, measurePoint, type Term,
 } from './index';
 import { countedPatterns, markSet, halfDots } from './marks';
@@ -25,7 +25,7 @@ const close = (a: { x: number; y: number }, b: { x: number; y: number }, d = 9) 
 
 describe('the Möbius strip is a shape of its own family', () => {
   it('is last in the SHAPE strip, family strip, noun "strip", half numbers join up', () => {
-    expect(SHAPE_ROW[SHAPE_ROW.length - 1]).toBe('mobius');
+    expect(SHAPE_MORE[SHAPE_MORE.length - 1]).toBe('mobius');
     expect(M.family).toBe('strip');
     expect(M.name).toBe('Möbius strip');
     expect(M.noun).toBe('strip');

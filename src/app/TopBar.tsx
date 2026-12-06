@@ -2,6 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SPREADS } from '../core/spreads';
 import { useSlots } from './pointSlot';
+import { builtAt } from './scale';
 import { useStore, type Paint, type Relief, type ReliefSize } from '../store';
 import { SHAPES, SHAPE_ROW, SHAPE_MORE, PRESETS, PRESET_GROUPS, SCENES, SCENE_GROUPS, sceneGroup, presetAvailable, presetSays, SPREAD_WORDS, type ShapeId } from '../core';
 import { Segmented } from '../ui/Segmented';
@@ -13,6 +14,7 @@ import { GuidesButton } from '../learn';
 import { PresetPreview } from './PresetPreview';
 
 const SHAPE_OPTS = SHAPE_ROW.map((id) => ({ value: id, label: SHAPES[id].name }));
+const BUILT = builtAt();
 const MORE_LABEL = 'More';
 
 /** "More ▾" after the eight shape buttons (SPEC.md section 44.1): a menu of the further shapes, each
@@ -297,6 +299,8 @@ export function StatusBar() {
   return (
     <footer className="status">
       <span className="status-say" title={tip}><b className="status-shape">{shape.name}</b> {say}</span>
+      {/* which copy of the page this is: to tell at a glance whether a release has arrived */}
+      <span className="status-built num" title="When this copy of the page was built">{BUILT ? `built ${BUILT}` : ''}</span>
       <span className="status-hint" title={HINT} aria-label={`Mouse: ${HINT.replace(/\n/g, '; ')}`}>mouse</span>
     </footer>
   );

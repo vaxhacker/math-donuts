@@ -180,9 +180,10 @@ body{counter-reset:fig}
 }
 /* one line, one height in every state (SPEC.md sections 28 and 38): the shape's name and its one
    line; at the right the word "mouse", whose tip lists the mouse's controls */
-.status{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;height:calc(1.45em + 10px);padding:4px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--head);font-size:12px;line-height:1.45;color:var(--ink-2)}
+.status{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 16px;align-items:center;height:calc(1.45em + 10px);padding:4px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--head);font-size:12px;line-height:1.45;color:var(--ink-2)}
 .status-say{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status-shape{font-weight:600;margin-right:4px}
+.status-built{color:var(--ink-3);white-space:nowrap}
 .status-hint{color:var(--ink-3);cursor:help;border-bottom:1px dotted var(--ink-3);line-height:1.2}
 /* the relief size while the relief is None: in its place, greyed */
 .ctl.is-idle .stepper-v{color:var(--ink-3)}
