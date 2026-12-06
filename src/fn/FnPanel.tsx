@@ -118,15 +118,15 @@ function coordKey(shape: ShapeInfo, c: ShapeInfo['u']): [string, string] {
 }
 
 /** The letters the bar's sums are written with, each with what it is, at most two lines: on Stripes
- *  the shape's own (its second one only where the sums use it); round the white dot the spread's. */
+ *  the shape's own (its second one only where the sums use it); round the pin the spread's. */
 export function barLetters(shape: ShapeInfo, spread: Spread, written: Term[]): [string, string][] {
   if (spread === 'stripes') {
     const second = fades(shape) || (shape.m !== 'unused' && written.some((t) => t.m !== 0)) || (roundFlips(shape) && written.some((t) => isHalf(t.n)));
     return second ? [coordKey(shape, shape.u), coordKey(shape, shape.v)] : [coordKey(shape, shape.u)];
   }
-  const d: [string, string] = ['d', 'distance from the white dot, in degrees'];
-  const dir: [string, string] = ['dir', 'which way from the white dot, 0° to 360°'];
-  const ab: [string, string] = ['a, b', 'degrees from the white dot, each way'];
+  const d: [string, string] = ['d', 'distance from the pin, in degrees'];
+  const dir: [string, string] = ['dir', 'which way from the pin, 0° to 360°'];
+  const ab: [string, string] = ['a, b', 'degrees from the pin, each way'];
   switch (spread) {
     case 'rings': return [d];
     case 'cross': return [ab];

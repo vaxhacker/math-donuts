@@ -15,7 +15,7 @@ import {
 import { measureWalk, walkCycles, loopTurns, countOf, loopCanShrink, PIT_RULE_WORDS, STEPS_RULE_WORDS, type UV } from '../core/measure';
 import { wrapPosition } from '../core/shapes';
 import { niceTop, POSITIONS_CEILING } from '../core/analyse';
-import { useStore, useFigureTerms, type LoopKind, type Measure } from '../store';
+import { useStore, useFigureTerms, useSpreadKey, type LoopKind, type Measure } from '../store';
 import { GraphPaper, type GPPoint } from '../ui/GraphPaper';
 import { FoldPanel } from '../ui/FoldPanel';
 import { Plot, Label, valueTicks, waveD, INK, type Scales } from './chart';
@@ -71,8 +71,8 @@ function useWalk(): Walked {
   const loopSize = useStore((s) => s.loopSize);
   const probe = useStore((s) => s.probe);
   const probe2 = useStore((s) => s.probe2);
-  // (on Rings the pairs depend on the spread too, SPEC 58)
-  const spread = useStore((s) => s.spread);
+  // (on a spread the pairs depend on it and on the pin too, SPEC 58)
+  const spread = useSpreadKey();
   const key = [shapeId, terms, measure, loop, loopSize, probe, probe2, spread];
   if (!cache || cache.key.some((k, i) => k !== key[i])) cache = { key, W: walk(SHAPES[shapeId], terms, measure, loop, loopSize, probe, probe2) };
   return cache.W;

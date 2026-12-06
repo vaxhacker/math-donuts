@@ -33,7 +33,7 @@ export const TEASERS: Preset[] = [
   s('q-seam', 'Colour seam', 'Two whole numbers; the colours jump at 180°', [w(0, 0.5), w(1, 0.5)],
     { shape: 'donut' }),
   // Rings of 8 on the sphere: every circle round the dot is also a circle round the place opposite
-  s('q-centres', 'Two bullseyes', 'One white dot; rings round two places', [w(8)],
+  s('q-centres', 'Two bullseyes', 'One pin; rings round two places', [w(8)],
     { shape: 'sphere', paint: 'x', contours: true, probe: { u: 315, v: 90 }, spread: 'rings' }),
   // SPEC 61.1, second stage: teasers in the spreads of section 60
   // 5 and 6 in Swirl at ½: the length is |cos(g ÷ 2)|, g = d + dir, so (0, 0) wherever g is 180°

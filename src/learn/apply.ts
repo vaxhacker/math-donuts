@@ -70,7 +70,10 @@ export function pressFor(id: string): void {
 
 /** The white dot put at a place, as his own drag would put it. */
 export function putDot(p: Place): void {
-  useStore.getState().setProbe({ u: p.u, v: p.v });
+  const st = useStore.getState();
+  st.setProbe({ u: p.u, v: p.v });
+  // (on a spread the step's picture is centred where it puts the dot)
+  if (st.spread !== 'stripes') st.setPin({ u: p.u, v: p.v });
 }
 
 /** How close the white dot must come to a place: a few degrees, or the same share of a distance. */

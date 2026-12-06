@@ -353,14 +353,16 @@ describe('offsets that join up on the far side (60.8)', () => {
 describe('Cross in the store and its words (60.1, 60.4, 60.7)', () => {
   const st = () => useStore.getState();
   afterEach(() => st().startOver());
-  it('opens on Stripes; Cross is centred on the white dot; Start over and a scene set Stripes', () => {
+  it('opens on Stripes; Cross is centred on the pin; Start over and a scene set Stripes', () => {
     st().startOver();
     st().setSpread('cross');
     expect(st().spread).toBe('cross');
-    const p = st().probe, s = SHAPES[st().shapeId];
+    const p = st().pin, s = SHAPES[st().shapeId];
     const sum = st().terms.reduce<Pair>((a, t) => ({ x: a.x + t.amount.x, y: a.y + t.amount.y }), { x: 0, y: 0 });
     expect(near(storedPair(s, st().terms, p.u, p.v), sum)).toBe(true);
     st().setProbe({ u: 200, v: 30 });
+    expect(near(storedPair(s, st().terms, p.u, p.v), sum)).toBe(true);
+    st().setPin({ u: 200, v: 30 });
     expect(near(storedPair(s, st().terms, 200, 30), sum)).toBe(true);
     st().loadPreset(SCENES.find((q) => q.scene && !q.scene.spread)!.id);
     expect(st().spread).toBe('stripes');
@@ -477,7 +479,7 @@ describe('Diamonds, Fan, Swirl: the rules', () => {
     for (const id of SHAPE_IDS) for (const sp of DOT_SPREADS) {
       expect(spreadDefText(sp, SHAPES[id], SHAPES[id].start)).not.toMatch(/[α-ω]/);
     }
-    expect(offsetText(SHAPES.sphere, { u: 232, v: 60 })).toMatch(/^a = d·cos dir, b = d·sin dir, dir the direction from the dot \(0° the way A grows, 90° to the north pole\)/);
+    expect(offsetText(SHAPES.sphere, { u: 232, v: 60 })).toMatch(/^a = d·cos dir, b = d·sin dir, dir the direction from the pin \(0° the way A grows, 90° to the north pole\)/);
   });
 });
 
@@ -567,7 +569,7 @@ describe('Diamonds, Fan, Swirl in the store (60.1)', () => {
   const st = () => useStore.getState();
   afterEach(() => st().startOver());
   for (const sp of NEW) {
-    it(`${sp}: centred on the white dot; Multiplicity becomes Direction; Start over sets Stripes`, () => {
+    it(`${sp}: centred on the pin; Multiplicity becomes Direction; Start over sets Stripes`, () => {
       st().startOver();
       st().setPaint('multiplicity');
       st().setSpread(sp);
@@ -575,7 +577,7 @@ describe('Diamonds, Fan, Swirl in the store (60.1)', () => {
       expect(st().paint).toBe('direction');
       const s = SHAPES[st().shapeId];
       const sum = st().terms.reduce<Pair>((a, t) => ({ x: a.x + t.amount.x, y: a.y + t.amount.y }), { x: 0, y: 0 });
-      st().setProbe({ u: 200, v: 30 });
+      st().setPin({ u: 200, v: 30 });
       expect(near(storedPair(s, st().terms, 200, 30), sum)).toBe(true);
       st().startOver();
       expect(st().spread).toBe('stripes');

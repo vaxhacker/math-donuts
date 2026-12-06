@@ -1,5 +1,5 @@
 /* Scenes for the spreads of section 60 (SPEC.md section 61.1, second stage): Diamonds, Fan, Swirl and
-   Cross, each centred on the white dot like Rings. Only the first number is used. Each is placed on
+   Cross, each centred on the pin like Rings (the pin goes where the scene's white dot is). Only the first number is used. Each is placed on
    the shapes it shows best on (64.3, 64.7) and kept within the opening mesh (presets.test.ts), which
    holds them to small numbers on the disc (Fan and Swirl 2, Diamonds 3, Cross 1) and on the sphere
    (Diamonds 3, Cross 6). Run on the Shift button: diamonds spread ("Out 30°"), the fan and the swirl

@@ -61,7 +61,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
   const U = shape.u;
   const on = measureMode !== 'off';
   const here: UV = on ? liveUV : probe;
-  // (on Rings every pair on the trip depends on where the white dot is, SPEC 58)
+  // (on a spread every pair on the trip depends on where the pin is, SPEC 58)
   const sk = useSpreadKey();
   /* Points on the trip's path (the path has N + 1 points, from fraction 0 to 1): at least 360, and 3 × 12
      for each time the fastest pattern goes round on the trip, so a fast pattern's path is its own. */
@@ -75,7 +75,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
   /* ---------- the trip: positions along it, and the pairs stored there ---------- */
   // (once along the first coordinate the trip depends only on the second: a drag that keeps it redoes
   // nothing below, SPEC 52.5)
-  const tripKey = on ? `${probe.u},${probe.v},${sk}` : sk !== 's' ? sk : probe.v;
+  const tripKey = on ? `${probe.u},${probe.v},${sk}` : sk !== 's' ? `${sk}|${probe.v}` : probe.v;
   const uvPath = useMemo<UV[]>(() => {
     if (!on) return alongFirst(shape, N).map((u) => ({ u, v: probe.v }));
     // The same path the Measure panel walks: the short way round any coordinate that wraps.

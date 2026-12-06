@@ -31,9 +31,9 @@ const GAP = 8, EDGE = 8;
  *  at once (every reader of the pattern reads one switch, core/rings.ts; joinFailures is one). */
 function underSpread<T>(spread: Spread, centre: UVPos, f: () => T): T {
   const page = useStore.getState();
-  if (spread === page.spread && (spread === 'stripes' || (centre.u === page.probe.u && centre.v === page.probe.v))) return f();
+  if (spread === page.spread && (spread === 'stripes' || (centre.u === page.pin.u && centre.v === page.pin.v))) return f();
   setSpreadNow(spread, centre);
-  try { return f(); } finally { setSpreadNow(page.spread, page.probe); }
+  try { return f(); } finally { setSpreadNow(page.spread, page.pin); }
 }
 
 /** Wraps the menu's content (a box with no layout of its own: `display: contents`), watches which
@@ -78,8 +78,8 @@ export function PresetPreview({ children }: { children: ReactNode }) {
     }
     const e = engine.current;
     const t0 = performance.now();
-    const centre = s.spread !== 'stripes' ? s.probe : null;
-    underSpread(s.spread, s.probe, () => {
+    const centre = s.spread !== 'stripes' ? s.pin : null;
+    underSpread(s.spread, s.pin, () => {
       e.setState({
         shapeId: s.shapeId,
         terms: s.terms,

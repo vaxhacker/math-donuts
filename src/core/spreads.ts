@@ -19,13 +19,13 @@ export const SPREADS: readonly { id: Spread; label: string }[] = [
 /** A spread's button label. */
 export const spreadLabel = (id: Spread): string => SPREADS.find((s) => s.id === id)?.label ?? id;
 
-/** A spread's button pointed at (SPEC 58.4, 60.4): its name and its angle with the white dot's
- *  numbers ("Cross:", "angle = n × a × b ÷ 180°; a = ΔA, …"). */
-export function spreadSay(spread: Spread, shape: Shape,probe: { u: number; v: number }): { name: string; formula: string } {
+/** A spread's button pointed at (SPEC 58.4, 60.4): its name and its angle, with the pin's numbers
+ *  ("Cross:", "angle = n × a × b ÷ 180°; a = ΔA, …"); on Stripes with the white dot's. */
+export function spreadSay(spread: Spread, shape: Shape, probe: { u: number; v: number }, pin: { u: number; v: number } = probe): { name: string; formula: string } {
   const name = `${spreadLabel(spread)}:`;
   if (spread !== 'stripes') {
     const g = SPREAD_WORDS[spread].gTimes;
-    return { name, formula: `angle = n × ${g.includes(' + ') ? `(${g})` : g}; ${spreadSlotText(spread, shape, probe)}` };
+    return { name, formula: `angle = n × ${g.includes(' + ') ? `(${g})` : g}; ${spreadSlotText(spread, shape, pin)}` };
   }
   const env = { shape, u: probe.u, v: probe.v, times: ' × ', ...(shape.m === 'unused' ? { m: 0 } : {}) };
   return { name, formula: `angle = ${plain(printExpr(FORMULAS[shape.id].pattern.angle, env))}` };

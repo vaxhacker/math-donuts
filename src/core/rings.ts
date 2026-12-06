@@ -1,6 +1,6 @@
 /* Rings (SPEC.md section 58): the second way to spread a number over the shape. On Rings every row
-   stores amount × cis(n × d), d the distance from the white dot in degrees, so each number n is spread
-   as rings round the white dot. One number per family, measured "the short way round" where a
+   stores amount × cis(n × d), d the distance from the pin in degrees, so each number n is spread
+   as rings round the pin (store.ts `pin`; the white dot only reads the pattern). One number per family, measured "the short way round" where a
    coordinate wraps (SPEC 58.2):
 
      donut    √(ΔA² + (k·ΔB)²)        k = the tube's radius ÷ the radius of the tube's middle circle
@@ -16,7 +16,7 @@
    spreads is SPREAD in shapes.ts; this file sets it. Pure apart from that one switch.
 
    More spreads (SPEC 60): every spread but Stripes gives each place one angle g, worked out from the
-   place's two offsets from the white dot, a and b, in degrees (spreadOffsets); a row stores
+   place's two offsets from the pin, a and b, in degrees (spreadOffsets); a row stores
    amount × cis(n × g). Rings is g = √(a² + b²) = d (ringDistance keeps its own exact formula, tested
    equal to the offsets' length); Cross is g = a × b ÷ CROSS_DEG. A new spread is one entry in RULES
    (its g from a and b, its most and least, how fast it can change) and one in SPREAD_WORDS. */
@@ -26,7 +26,7 @@ import { fmtNum, fmtCoord } from './format';
 
 /** How each number is spread over the shape (SPEC 58, 60). */
 export type Spread = 'stripes' | 'rings' | 'diamonds' | 'cross' | 'fan' | 'swirl';
-/** Every spread but Stripes: those that work an angle g out from the offsets from the white dot. */
+/** Every spread but Stripes: those that work an angle g out from the offsets from the pin. */
 export type DotSpread = Exclude<Spread, 'stripes'>;
 /** Cross: g = a × b ÷ this (SPEC 60.1). Chosen from the stills: with 180°, the number 6 on the flat
  *  sheet with the dot in the middle crosses the sheet's diagonal 3 times from the dot to a corner and
@@ -432,7 +432,7 @@ export function spreadField(spread: DotSpread, shape: ShapeLike, us: ArrayLike<n
 
 const now = { spread: 'stripes' as Spread, centre: { u: 0, v: 0 } as UV };
 
-/** Set the spread in use and its centre (the white dot). Called by the store on every change. */
+/** Set the spread in use and its centre (the pin, store.ts). Called by the store on every change. */
 export function setSpreadNow(spread: Spread, centre: UV): void {
   now.spread = spread;
   now.centre = centre;
@@ -441,12 +441,11 @@ export function setSpreadNow(spread: Spread, centre: UV): void {
 
 /** The spread in use. */
 export const spreadNow = (): Spread => now.spread;
-/** A spread round the white dot is in use (any but Stripes). */
+/** A spread round the pin is in use (any but Stripes). */
 export const spreadOn = (): boolean => now.spread !== 'stripes';
 export const ringCentre = (): UV => now.centre;
 
-/** Work f out with the spread centred on c (the white dot at a place it is being dragged to, before
- *  the store has it). On Stripes it simply runs f. */
+/** Work f out with the spread centred on c instead of the pin. On Stripes it simply runs f. */
 export function atCentre<T>(c: UV, f: () => T): T {
   if (now.spread === 'stripes') return f();
   const was = now.centre;
@@ -454,13 +453,13 @@ export function atCentre<T>(c: UV, f: () => T): T {
   try { return f(); } finally { now.centre = was; }
 }
 
-/** g at a place, for the spread in use, from the white dot (0 on Stripes). */
+/** g at a place, for the spread in use, from the pin (0 on Stripes). */
 export const spreadGNow = (shape: ShapeLike, u: number, v: number): number =>
   now.spread === 'stripes' ? 0 : spreadAngle(now.spread, shape, u, v, now.centre);
 
 /* ---------------- d written out (SPEC 58.2, 58.4) ---------------- */
 
-/** d written with the white dot's numbers in: "d = √(ΔA² + (0.42·ΔB)²), ΔA = A − 64°, ΔB = B − 108°,
+/** d written with the pin's numbers in: "d = √(ΔA² + (0.42·ΔB)²), ΔA = A − 64°, ΔB = B − 108°,
  *  the short way". */
 export function ringDText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
   const k = fmtNum(ringK(shape), 2);
@@ -481,7 +480,7 @@ export function ringDText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | '
 /** "− 0.21" or "+ 0.44": a number taken off, written with its sign. */
 const minus = (x: number): string => (x < 0 ? `+ ${fmtNum(-x)}` : `− ${fmtNum(x)}`);
 
-/** a and b written with the white dot's numbers in: "a = ΔA, b = 0.42·ΔB, ΔA = A − 64°, ΔB = B − 108°,
+/** a and b written with the pin's numbers in: "a = ΔA, b = 0.42·ΔB, ΔA = A − 64°, ΔB = B − 108°,
  *  the short way". */
 export function offsetText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV, joined = false): string {
   const cu = fmtCoord(c.u, shape.u.unit), cv = fmtCoord(c.v, shape.v.unit);
@@ -497,7 +496,7 @@ export function offsetText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 
       const x0 = c.v * Math.cos(c.u * D), y0 = c.v * Math.sin(c.u * D);
       return `a = 360°·(${V}·cos ${U} ${minus(x0)}), b = 360°·(${V}·sin ${U} ${minus(y0)})`;
     }
-    case 'sphere': return `a = d·cos dir, b = d·sin dir, dir the direction from the dot (0° the way ${shape.u.short} grows, 90° to the north pole), ${ringDText(shape, c)}`;
+    case 'sphere': return `a = d·cos dir, b = d·sin dir, dir the direction from the pin (0° the way ${shape.u.short} grows, 90° to the north pole), ${ringDText(shape, c)}`;
     case 'strip': return `a = Δ${U}, b = ${fmtNum(ringK(shape), 1)}°·Δ${V}, ${deltas}, or once round`;
   }
 }
@@ -509,7 +508,7 @@ function joinedText(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>): 
   return shape.family === 'donut' ? `${a}, b = ${fmtNum(k * JOIN_DEG, 1)}°·sin Δ${V}` : `${a}, b = ${fmtNum(k, 0)}°·Δ${V}`;
 }
 
-/** The words of each spread round the white dot, in one place (SPEC 60.7). The buttons' labels are
+/** The words of each spread round the pin, in one place (SPEC 60.7). The buttons' labels are
  *  in spreads.ts. */
 export interface SpreadWords {
   /** g in a formula's letters, as the formula bar prints it ("d", "a·b/180°"). */
@@ -532,74 +531,74 @@ export interface SpreadWords {
   nName: (family: ShapeFamily) => string;
 }
 
-/** Where an offset wraps, on the far side from the dot, a product of the offsets jumps (SPEC 60.3). */
+/** Where an offset wraps, on the far side from the pin, a product of the offsets jumps (SPEC 60.3). */
 const crossSeam = (family: ShapeFamily): string => {
   switch (family) {
     case 'sheet': case 'disc': return 'the number put in; nothing wraps here, so the bands have no seam';
-    case 'sphere': return 'the number put in; the bands meet with a jump only at the place opposite the white dot';
-    case 'donut': return 'the number put in; a and b are 0 again on the far side from the white dot, so the bands join up all the way round';
-    case 'strip': return 'the number put in; on the far side from the white dot a jumps from 180° to −180°, b changes sides, and the bands meet there with a jump';
-    case 'tube': return 'the number put in; a is 0 again on the far side from the white dot, so the bands join up all the way round';
+    case 'sphere': return 'the number put in; the bands meet with a jump only at the place opposite the pin';
+    case 'donut': return 'the number put in; a and b are 0 again on the far side from the pin, so the bands join up all the way round';
+    case 'strip': return 'the number put in; on the far side from the pin a jumps from 180° to −180°, b changes sides, and the bands meet there with a jump';
+    case 'tube': return 'the number put in; a is 0 again on the far side from the pin, so the bands join up all the way round';
   }
 };
 
 const CROSS = fmtNum(CROSS_DEG, 0);
 export const SPREAD_WORDS: Record<DotSpread, SpreadWords> = {
   rings: {
-    g: 'd', gTimes: 'd', letters: 'd', lettersName: 'the distance from the white dot, in degrees',
+    g: 'd', gTimes: 'd', letters: 'd', lettersName: 'the distance from the pin, in degrees',
     marks: 'rings', mark: 'ring',
-    say: 'Rings round the white dot: each number n goes round the colour wheel n times for every 360° of distance.',
+    say: 'Rings round the pin: each number n goes round the colour wheel n times for every 360° of distance.',
     shift: 'Out 30°', shiftDoes: (deg) => `rings out by ${deg}`,
     nName: () => 'the number put in; every number joins up',
   },
   cross: {
     g: `a·b/${CROSS}°`, gTimes: `a × b ÷ ${CROSS}°`, letters: 'a, b',
-    lettersName: 'how far the place is from the white dot each way, in degrees',
+    lettersName: 'how far the place is from the pin each way, in degrees',
     marks: 'bands', mark: 'band',
-    say: `Cross at the white dot: each number n goes round the colour wheel n times for every 360° of a × b ÷ ${CROSS}°.`,
+    say: `Cross at the pin: each number n goes round the colour wheel n times for every 360° of a × b ÷ ${CROSS}°.`,
     shift: 'Shift 30°', shiftDoes: (deg) => `bands out of two corners and into the other two by ${deg}`,
     nName: crossSeam,
   },
   diamonds: {
     g: '(|a| + |b|)', gTimes: '|a| + |b|', letters: 'a, b',
-    lettersName: 'how far the place is from the white dot each way, in degrees; |a| is a without its sign',
+    lettersName: 'how far the place is from the pin each way, in degrees; |a| is a without its sign',
     marks: 'diamonds', mark: 'diamond',
-    say: 'Diamonds round the white dot: each number n goes round the colour wheel n times for every 360° of |a| + |b|.',
+    say: 'Diamonds round the pin: each number n goes round the colour wheel n times for every 360° of |a| + |b|.',
     shift: 'Out 30°', shiftDoes: (deg) => `diamonds out by ${deg}`,
     nName: () => 'the number put in; every number joins up',
   },
   fan: {
     g: 'dir', gTimes: 'dir', letters: 'dir',
-    lettersName: 'the direction from the white dot to the place: 0° along a, 90° along b, 0° to 360°',
+    lettersName: 'the direction from the pin to the place: 0° along a, 90° along b, 0° to 360°',
     marks: 'wedges', mark: 'wedge',
-    say: 'Fan at the white dot: each number n goes round the colour wheel n times going once round the dot.',
-    shift: 'Round 30°', shiftDoes: (deg) => `the wedges ${deg} round the dot, the way dir grows`,
+    say: 'Fan at the pin: each number n goes round the colour wheel n times going once round the pin.',
+    shift: 'Round 30°', shiftDoes: (deg) => `the wedges ${deg} round the pin, the way dir grows`,
     nName: (f) => fanSeam(f),
   },
   swirl: {
     g: '(d + dir)', gTimes: 'd + dir', letters: 'd, dir',
-    lettersName: 'the distance from the white dot, and the direction from it to the place (0° along a, 90° along b), in degrees',
+    lettersName: 'the distance from the pin, and the direction from it to the place (0° along a, 90° along b), in degrees',
     marks: 'arms', mark: 'arm',
-    say: 'Swirl at the white dot: each number n makes n arms winding out from the dot, the colour wheel once for every 360° of d + dir.',
-    shift: 'Round 30°', shiftDoes: (deg) => `the arms ${deg} round the dot, the way dir grows, which is the same as out by ${deg}`,
+    say: 'Swirl at the pin: each number n makes n arms winding out from the pin, the colour wheel once for every 360° of d + dir.',
+    shift: 'Round 30°', shiftDoes: (deg) => `the arms ${deg} round the pin, the way dir grows, which is the same as out by ${deg}`,
     nName: (f) => fanSeam(f),
   },
 };
 
-/** Fan and Swirl (SPEC 60.3): every colour meets at the dot; a number that is not whole jumps where
+/** Fan and Swirl (SPEC 60.3): every colour meets at the pin; a number that is not whole jumps where
  *  dir passes 0°; where an offset wraps, another jump on the far side. */
 function fanSeam(family: ShapeFamily): string {
-  const base = 'the number put in; all colours meet at the white dot; a number not whole jumps where dir passes 0°';
+  const base = 'the number put in; all colours meet at the pin; a number not whole jumps where dir passes 0°';
   switch (family) {
     case 'sheet': case 'disc': return base;
-    case 'sphere': return `${base}; another jump at the place opposite the dot`;
+    case 'sphere': return `${base}; another jump at the place opposite the pin`;
     case 'donut': return `${base}; and at three more places on the far side`;
-    case 'tube': return `${base}; and at the place opposite the dot`;
-    case 'strip': return `${base}; another jump on the far side from the dot`;
+    case 'tube': return `${base}; and at the place opposite the pin`;
+    case 'strip': return `${base}; another jump on the far side from the pin`;
   }
 }
 
-/** What g is defined by, with the dot's numbers in: on Rings d itself (ringDText), on Cross a and b. */
+/** What g is defined by, with the pin's numbers in: on Rings d itself (ringDText), on Cross a and b. */
 export function spreadDefText(spread: DotSpread, shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV): string {
   if (spread === 'rings') return ringDText(shape, c);
   // (on the sphere a and b are written with d and dir already)
@@ -608,7 +607,7 @@ export function spreadDefText(spread: DotSpread, shape: Pick<Shape, 'id' | 'fami
   return offsetText(shape, c, spread === 'cross');
 }
 
-/** a and b in the fewest words, with the dot's numbers in, for the list's slot (a box of two lines;
+/** a and b in the fewest words, with the pin's numbers in, for the list's slot (a box of two lines;
  *  the maths box writes them out in full): "a = A − 64°, b = 0.42·(B − 108°)". */
 export function offsetShort(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' | 'v'>, c: UV, joined = false): string {
   const cu = fmtCoord(c.u, shape.u.unit), cv = fmtCoord(c.v, shape.v.unit);
@@ -624,7 +623,7 @@ export function offsetShort(shape: Pick<Shape, 'id' | 'family' | 'point' | 'u' |
       const x0 = c.v * Math.cos(c.u * D), y0 = c.v * Math.sin(c.u * D);
       return `a, b = 360°·(${V}·cos ${U} ${minus(x0)}, ${V}·sin ${U} ${minus(y0)})`;
     }
-    case 'sphere': return `a, b = d·cos dir, d·sin dir; dot at ${U} = ${cu}, ${V} = ${cv}`;
+    case 'sphere': return `a, b = d·cos dir, d·sin dir; pin at ${U} = ${cu}, ${V} = ${cv}`;
   }
 }
 
@@ -640,4 +639,4 @@ export function spreadSlotText(spread: DotSpread, shape: Pick<Shape, 'id' | 'fam
 }
 
 /** dir written out (the paint already writes a direction as atan2(y, x)). */
-const DIR_TEXT = 'dir = atan2(b, a), 0° to 360°, 0° at the dot';
+const DIR_TEXT = 'dir = atan2(b, a), 0° to 360°, 0° at the pin';

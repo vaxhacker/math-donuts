@@ -36,8 +36,8 @@ function PositionMaths() {
   for (const p of pairs) sum = add(sum, p);
   const shown = live.slice(0, FIRST);
   const U = shape.u;
-  // (round the white dot, SPEC 58, 60: an arrow points at n × g, g worked out from the white dot (on
-  // Rings d, the distance); nothing fades)
+  // (round the pin, SPEC 58, 60: an arrow points at n × g, g worked out from the pin (on Rings d,
+  // the distance); nothing fades)
   useSpreadKey();
   const spread = useStore((s) => s.spread);
   const rings = spread !== 'stripes';
@@ -54,7 +54,7 @@ function PositionMaths() {
   const rounds: FxLine[] = measure !== 'off' ? [
     { id: 'm', name: 'trip', formula: <Say>Measure is on: Go once round walks the marker along the Measure {measure === 'between' ? 'path' : 'loop'}</Say> },
   ] : rings ? [
-    { id: 'r', name: w.marks, formula: <Say>the {w.marks} go with the white dot: there {w.g} = 0, so each arrow stays at its amount</Say> },
+    { id: 'r', name: w.marks, formula: <Say>the {w.marks} stay round the pin: going along, each arrow turns by n × the change in {w.g}</Say> },
   ] : shown.map((t) => ({
     id: t.id, name: patternName(shape, t).replace('pattern ', 'pattern '),
     formula: <>{fmtNum(t.n)} × 360° = {fmtNum(t.n * 360)}°: {timesRound(t.n)}{!U.wraps ? '' : !numberJoins(shape, t.n) ? ', does not join up' : flips && !isWhole(t.n) ? ', turned 180°: that fits across the middle line' : ''}</>,
@@ -62,7 +62,7 @@ function PositionMaths() {
   return (
     <>
       <Fx nameWidth={7} title="Adding pairs, arrows laid tip to tail (vector addition)" lines={lines} />
-      <Fx nameWidth={9} title={rings && measure === 'off' ? `Going once ${U.wraps ? 'round' : 'along'} ${U.plain}` : `Going once ${U.wraps ? 'round' : 'along'} ${U.plain}: each arrow turns at its own rate`} lines={rounds.length ? rounds : [{ id: 'e', name: '', formula: <Say>nothing in the {shape.noun}</Say> }]} />
+      <Fx nameWidth={9} title={`Going once ${U.wraps ? 'round' : 'along'} ${U.plain}: each arrow turns at its own rate`} lines={rounds.length ? rounds : [{ id: 'e', name: '', formula: <Say>nothing in the {shape.noun}</Say> }]} />
       <MathsNotes items={[
         ['Tip to tail', 'each arrow starts where the one before it ends; an arrow is the same pair wherever it is drawn.'],
         ['Table', `the ${TABLE_ROWS} largest amounts get a row, in the list’s order; the rest are added in and counted.`],

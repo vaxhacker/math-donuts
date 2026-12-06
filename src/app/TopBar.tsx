@@ -274,6 +274,7 @@ export function TopBar() {
 /** The mouse's controls: a tip on the status bar's "mouse" label, never a sentence in sight. */
 const HINT = [
   'Press on the shape: move the white dot (between two positions, the nearer dot)',
+  'Double-click the shape: the pin (the pattern’s centre) goes there',
   'Drag the background, Shift + drag or right-drag: turn',
   'Wheel: zoom',
   'Double-click the background: reset the view',

@@ -26,9 +26,13 @@ export interface State {
   reliefSize: ReliefSize;
   probe: { u: number; v: number };
   /** How each number is spread over the shape (SPEC 58, 60): stripes (the shape's own patterns), or
-   *  one angle g at each place worked out from the white dot (rings, cross). Opens on Stripes; not
+   *  one angle g at each place worked out from the pin (rings, cross). Opens on Stripes; not
    *  remembered between visits. */
   spread: Spread;
+  /** The pin: the centre of every spread but Stripes. Starts at the shape's start place, as the white
+   *  dot does; moved only by setPin (a double-click on the shape), a change of shape, a scene, a
+   *  guide's step or Start over. The white dot only reads the pattern. Not remembered between visits. */
+  pin: { u: number; v: number };
   labels: boolean;
   /** "Four at once": the figure shows the shape painted all four ways in a 2 × 2 grid. */
   paintAll: boolean;
@@ -97,6 +101,8 @@ export interface State {
   /** Pick a position. By the reader (the default) this stops any walk and counts in `picks`;
    *  an animation that moves the dot passes by = 'animation'. */
   setProbe(p: { u: number; v: number }, by?: 'reader' | 'animation'): void;
+  /** Put the pin (the centre of a spread) at a place. */
+  setPin(p: { u: number; v: number }): void;
   setLabels(on: boolean): void;
   setPaintAll(on: boolean): void;
   setContours(on: boolean): void;
@@ -111,7 +117,7 @@ export interface State {
   setWalking(on: boolean): void;
   /** Set every field given in one update (others keep their value). A shapeId without a probe uses
    *  that shape's start position. Stops any walk. */
-  applyScene(scene: Partial<Pick<State, 'shapeId' | 'terms' | 'paint' | 'relief' | 'reliefSize' | 'probe' | 'probe2' | 'measure' | 'loop' | 'loopSize' | 'labels' | 'lineAxis'>>): void;
+  applyScene(scene: Partial<Pick<State, 'shapeId' | 'terms' | 'paint' | 'relief' | 'reliefSize' | 'probe' | 'probe2' | 'measure' | 'loop' | 'loopSize' | 'labels' | 'lineAxis' | 'pin'>>): void;
   /** Used by the 3D view each frame while the marker walks (keeps walking on). */
   walkLoopT(t: number): void;
   startOver(): void;
@@ -170,6 +176,7 @@ function opening() {
     reliefSize: 1 as ReliefSize,
     probe: { ...SHAPES[OPENING_SHAPE].start },
     spread: 'stripes' as Spread,
+    pin: { ...SHAPES[OPENING_SHAPE].start },
     labels: true,
     paintAll: false,
     contours: false,
@@ -370,11 +377,13 @@ export function runSurfaceBeat(): number {
 }
 
 /** What every reader of the pattern depends on besides the shape and the list (SPEC 58): 's' on
- *  Stripes; on Rings the white dot too, the rings' centre. A part that keeps pairs it worked out puts
- *  this among what it depends on, so it works them out again when the spread or the centre moves. */
+ *  Stripes; on any other spread the pin too, its centre. A part that keeps pairs it worked out puts
+ *  this among what it depends on, so it works them out again when the spread or the pin moves. */
 export function useSpreadKey(): string {
-  return useStore((s) => (s.spread !== 'stripes' ? `${s.spread}:${s.probe.u},${s.probe.v}` : 's'));
+  return useStore(spreadKeyOf);
 }
+/** useSpreadKey's value for a state. */
+export const spreadKeyOf = (s: Pick<State, 'spread' | 'pin'>): string => (s.spread !== 'stripes' ? `${s.spread}:${s.pin.u},${s.pin.v}` : 's');
 
 /** Where the reader is now, from the parts of the state it depends on. */
 function liveOf(s: Pick<State, 'shapeId' | 'measure' | 'probe' | 'probe2' | 'loop' | 'loopSize' | 'loopT'>): { u: number; v: number } {
@@ -386,7 +395,7 @@ function liveOf(s: Pick<State, 'shapeId' | 'measure' | 'probe' | 'probe2' | 'loo
  *  `cur` and changes nothing. loadPreset sets exactly this; the Presets menu's preview draws
  *  `{ ...cur, ...patch }`. A list preset gives the list (and its relief if it has one) and keeps the
  *  rest; a scene also gives the shape and the whole picture (SPEC section 39). */
-export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | 'loop'>): Partial<State> | null {
+export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | 'loop' | 'probe'>): Partial<State> | null {
   const p = presetById(id);
   if (!p) return null;
   const terms = presetTerms(p);
@@ -409,6 +418,10 @@ export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | '
       loop: loopsFor(sc.shape).includes(cur.loop) ? cur.loop : loopsFor(sc.shape)[0]!,
     });
   } else if (sc.probe) patch.probe = { ...sc.probe };
+  // the pin where the scene's white dot is (a scene with a spread is centred there); a scene on
+  // Stripes on another shape puts it at that shape's start, as a change of shape does
+  if (patch.spread !== 'stripes') patch.pin = { ...(patch.probe ?? cur.probe) };
+  else if (patch.shapeId) patch.pin = { ...SHAPES[sc.shape].start };
   return patch;
 }
 
@@ -428,7 +441,7 @@ export const useStore = create<State>()((rawSet, get) => {
     // object is kept when the coordinates did not change (so nothing re-renders for nothing).
     const next = { ...get(), ...p };
     // the spread every reader of the pattern sees (core/rings.ts), set before anything hears of the change
-    setSpreadNow(next.spread, next.probe);
+    setSpreadNow(next.spread, next.pin);
     const lv = liveOf(next);
     const cur = get().live;
     rawSet(lv.u === cur.u && lv.v === cur.v ? p : { ...p, live: lv });
@@ -658,6 +671,7 @@ export const useStore = create<State>()((rawSet, get) => {
     set({
       shapeId: id,
       probe: { ...SHAPES[id].start },
+      pin: { ...SHAPES[id].start },
       probe2: secondStart(id, SHAPES[id].start),
       loop: loopsFor(id).includes(loop) ? loop : loopsFor(id)[0]!,
       walking: false,
@@ -679,6 +693,11 @@ export const useStore = create<State>()((rawSet, get) => {
     if (by === 'animation') set({ probe });
     else if (get().measure === 'between') set({ probe, picks: get().picks + 1, walking: false, loopT: 1 });
     else set({ probe, picks: get().picks + 1 });
+  },
+  setPin(p) {
+    const pin = intoRange(get().shapeId, p);
+    const was = get().pin;
+    if (pin.u !== was.u || pin.v !== was.v) set({ pin });
   },
   setContours(contours) { set({ contours }); },
   setLineAxis(lineAxis) {
@@ -717,6 +736,8 @@ export const useStore = create<State>()((rawSet, get) => {
       if (!loopsFor(id).includes(loop)) p.loop = loopsFor(id)[0]!;
     }
     if (scene.measure !== undefined && !('loopT' in p)) p.loopT = 0;
+    // the pin goes where the step puts the white dot (or to a new shape's start)
+    if (!scene.pin && p.probe) p.pin = { ...p.probe };
     set(p);
   },
   walkLoopT(t) { if (get().walking) set({ loopT: Math.max(0, Math.min(1, t)) }); },

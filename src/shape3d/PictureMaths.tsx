@@ -44,7 +44,7 @@ export function PictureMaths(): JSX.Element {
     notes.push(['The seam', `where the ${w.marks} meet with a jump the colour is blended across one mesh step`]);
   }
   if (w && (spread === 'fan' || spread === 'swirl')) {
-    notes.push(['The dot', `every colour meets at the white dot: the mesh is sized to follow them from ${FAN_TRUE_D}° of a and b away from it; nearer, it blends them`]);
+    notes.push(['The pin', `every colour meets at the pin: the mesh is sized to follow them from ${FAN_TRUE_D}° of a and b away from it; nearer, it blends them`]);
   }
   // (the stripes' own notes only on Stripes: a spread round the dot has its "Fine …" note above)
   if (w) { /* nothing more */ } else if (!multi) notes.push(['Fine stripes', `where stripes are finer than a pixel the graphics card averages them toward their middle colour (mipmapping): at the far edge seen side-on${sz.cyclesU > 0 && width / sz.cyclesU < 8 ? `, and now over most of the shape (a pattern goes round ${fmtNum(sz.cyclesU)} times)` : ''}`]);

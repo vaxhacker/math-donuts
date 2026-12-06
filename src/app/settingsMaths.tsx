@@ -218,7 +218,7 @@ function fadeWorked(shape: ShapeInfo, t: Term, at: { u: number; v: number }): st
 /** SHAPE: what a place is on this shape (its two coordinates, by their letters), and what the shape
  *  itself does to a wave: nothing on the donut, the tube and the sheet; a fade towards the centre or
  *  the poles; the half numbers' change of sign across the strip. (The angle a number gets is the
- *  SPREAD's row.) Round the white dot every shape stores the spread's pair alone. */
+ *  SPREAD's row.) Round the pin every shape stores the spread's pair alone. */
 function ShapeRow() {
   const shape = SHAPES[useStore((s) => s.shapeId)];
   const terms = useStore((s) => s.terms);
@@ -242,15 +242,15 @@ function ShapeRow() {
   return <Row id="shape" group="SHAPE" chosen={shape.name} words={words} worked={worked} />;
 }
 
-/** What each spread round the white dot makes, and the direction it gives a number's pair, in the
+/** What each spread round the pin makes, and the direction it gives a number's pair, in the
  *  page's words (a pair has a length and a direction; a row has a number, an amount and a phase).
  *  "dir", a way on the shape, is said beside the pair's direction, so the two are not taken for one. */
 const SPREAD_SAY: Record<DotSpread, string> = {
-  rings: 'rings round the white dot: its pair’s direction = number × d + phase (d = distance from the dot)',
-  diamonds: 'diamonds round the white dot: its pair’s direction = number × (|a| + |b|) + phase',
-  cross: `bands crossing at the white dot: its pair’s direction = number × a × b ÷ ${fmtNum(CROSS_DEG, 0)}° + phase`,
-  fan: 'wedges round the white dot: pair’s direction = number × dir + phase (dir = which way from the dot)',
-  swirl: 'arms from the white dot: pair’s direction = number × (d + dir) + phase (dir = which way from the dot)',
+  rings: 'rings round the pin: its pair’s direction = number × d + phase (d = distance from the pin)',
+  diamonds: 'diamonds round the pin: its pair’s direction = number × (|a| + |b|) + phase',
+  cross: `bands crossing at the pin: its pair’s direction = number × a × b ÷ ${fmtNum(CROSS_DEG, 0)}° + phase`,
+  fan: 'wedges round the pin: pair’s direction = number × dir + phase (dir = which way from the pin)',
+  swirl: 'arms from the pin: pair’s direction = number × (d + dir) + phase (dir = which way from the pin)',
 };
 
 /** The angle a number gets on Stripes, in words: "number × A", "360° × number × across". */
@@ -266,7 +266,7 @@ function spreadWorked(shape: ShapeInfo, spread: Spread, t: Term, at: { u: number
   const a = termAt(shape, t, at.u, at.v);
   const amount = lengthOf(t.amount), phase = fmtDeg(directionOf(t.amount) ?? 0);
   const total = a.angle + (directionOf(t.amount) ?? 0);
-  // (a spread is centred on the white dot: there its own letters are 0°)
+  // (a spread is centred on the pin: its own letters at the white dot, measured from the pin)
   const here = spread === 'stripes' ? '' : `${SPREAD_WORDS[spread].gTimes} = ${fmtAngle(spreadGNow(shape, at.u, at.v))} here; `;
   // (a direction past 360° is also given as the direction it is)
   const same = needsTurnsOff(total) ? `, the same as ${lessTurns(total)}` : '';
@@ -590,7 +590,7 @@ function ShapeDetail() {
     does.push({ id: 'h', formula: 'a half number’s pair is also × (2·s − 1): −1 at one edge, 0 on the middle line, +1 at the other' });
     does.push({ id: 'j', formula: '(A + 360°, s) is the place (A, 1 − s): once round lands on the other side of the middle line' });
   }
-  if (!does.length) does.push({ id: 'o', formula: stripes ? 'nothing: a number’s pair is the SPREAD’s alone' : 'nothing: round the white dot every shape stores the SPREAD’s pair alone' });
+  if (!does.length) does.push({ id: 'o', formula: stripes ? 'nothing: a number’s pair is the SPREAD’s alone' : 'nothing: round the pin every shape stores the SPREAD’s pair alone' });
   return (
     <>
       <Fx title={`A place on the ${shape.noun}, and where the ${WHO} is`} nameWidth={shape.u.short.length > 2 ? 7 : 2} lines={lines} />
@@ -609,17 +609,17 @@ function SpreadDetail() {
   const list = shown.slice(0, MOST);
   useSpreadKey();
   const spread = useStore((s) => s.spread);
-  const probe = useStore((s) => s.probe);
+  const pin = useStore((s) => s.pin);
   const worked: FxLine[] = list.length ? list.map((t, i) => ({ id: String(i), formula: <Toks toks={numberAt(shape, t, dot.u, dot.v).toks} /> })) : [{ id: 'none', formula: 'no numbers in the list' }];
   if (spread !== 'stripes') {
-    // round the white dot (SPEC 58, 60): one formula for every shape, g from the white dot
+    // round the pin (SPEC 58, 60): one formula for every shape, g from the pin
     const w = SPREAD_WORDS[spread];
     const u = shape.u, v = shape.v;
     const notes: [ReactNode, ReactNode][] = [
       [u.short, `${u.name}, ${runs(u)}${u.wraps ? ', wraps' : ''}`],
       [v.short, `${v.name}, ${runs(v)}${v.wraps ? ', wraps' : ''}`],
       ['n', w.nName(shape.family)],
-      [w.letters, `${w.lettersName}: ${spreadDefText(spread, shape, probe)}`],
+      [w.letters, `${w.lettersName}: ${spreadDefText(spread, shape, pin)}`],
       ['·', 'times'],
       ...(w.g.includes('/') ? [['/', 'divided by'] as [string, string]] : []),
       ['cos, sin', 'the x and y you land on after going that angle round the circle of radius 1 from (1, 0)'],

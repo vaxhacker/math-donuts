@@ -136,8 +136,8 @@ describe('brain teasers: each line is true', () => {
     }
   });
 
-  it('Two bullseyes, "One white dot; rings round two places": 8 in Rings on the sphere; the pair depends only on the angle from the place opposite the dot as well', () => {
-    expect(line('q-centres')).toBe('One white dot; rings round two places');
+  it('Two bullseyes, "One pin; rings round two places": 8 in Rings on the sphere; the pair depends only on the angle from the place opposite the pin as well', () => {
+    expect(line('q-centres')).toBe('One pin; rings round two places');
     const p = PRESETS.find((q) => q.id === 'q-centres')!;
     const ts = presetTerms(p);
     const dot = p.scene!.probe!;

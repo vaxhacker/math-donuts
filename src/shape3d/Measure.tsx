@@ -7,7 +7,7 @@ import {
   type MeasurePath, type ShapeInfo, type UV, type Walk, type Term,
 } from '../core';
 import { FoldPanel } from '../ui/FoldPanel';
-import { useStore, loopsFor, type LoopKind, type Measure as MeasureKind } from '../store';
+import { useStore, useSpreadKey, loopsFor, type LoopKind, type Measure as MeasureKind } from '../store';
 import { Segmented } from '../ui/Segmented';
 import { Stepper } from '../ui/Stepper';
 import { Fx } from '../ui/Fx';
@@ -40,8 +40,8 @@ export function useMeasure(): MeasureResult {
   const probe2 = useStore((s) => s.probe2);
   const loop = useStore((s) => s.loop);
   const loopSize = useStore((s) => s.loopSize);
-  // (on Rings the pairs along the path depend on the spread too, SPEC 58)
-  const spread = useStore((s) => s.spread);
+  // (on a spread the pairs along the path depend on it and on the pin too, SPEC 58)
+  const spread = useSpreadKey();
   return useMemo(() => {
     const shape = SHAPES[shapeId];
     if (measure === 'off') return { kind: measure, path: null, walk: null, route: null };

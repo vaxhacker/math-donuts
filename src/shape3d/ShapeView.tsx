@@ -2,7 +2,7 @@ import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures,
-  roundFlips, atCentre, type Pair, type Term,
+  roundFlips, type Pair, type Term,
 } from '../core';
 import { contourQuantity } from '../core/analyse';
 import { markKey, markSet, type MarkSet } from '../core/marks';
@@ -92,6 +92,8 @@ export function ShapeView() {
       if (which === 'probe') st.setProbe(at);
       else st.setProbe2(at);
     };
+    // a double-click on the shape puts the pin (the centre of a spread) there
+    e.onPin = (at) => useStore.getState().setPin(at);
     // The marker on the shape and every figure that follows "where you are now" move together, every
     // frame (a walking loop costs about 2.5 ms of main-thread work a frame; see scripts/perf.mjs).
     e.onWalk = (t) => useStore.getState().walkLoopT(t);
@@ -108,6 +110,7 @@ export function ShapeView() {
   // The white dot with its data tip, and the protractor's path.
   const probe = useStore((s) => s.probe);
   const probe2 = useStore((s) => s.probe2);
+  const pin = useStore((s) => s.pin);
   const m = useMeasure();
   useEffect(() => {
     // the first two rows carry the colour of the dashed line they are read off along; the engine also
@@ -115,8 +118,7 @@ export function ShapeView() {
     const tipFor = (u: number, v: number): TipRow3[] => [
       [shape.u.plain, fmtCoord(u, shape.u.unit), 'a'],
       [shape.v.plain, fmtCoord(v, shape.v.unit), 'b'],
-      // (on Rings the dot is the centre wherever it is being dragged to)
-      ['pair', fmtPair(atCentre({ u, v }, () => storedPair(shape, terms, u, v)))],
+      ['pair', fmtPair(storedPair(shape, terms, u, v))],
       ...(marks && !paintAll ? lookupRows(shape, marks, u, v) : []),
     ];
     engineRef.current?.setMarks({
@@ -140,7 +142,7 @@ export function ShapeView() {
       },
       labels,
     });
-  }, [probe, probe2, m, labels, holdT, shape, terms, marks, paintAll, spread]);
+  }, [probe, probe2, m, labels, holdT, shape, terms, marks, paintAll, spread, pin]);
 
   // Arrow keys move the white dot (Shift + arrows move the hollow one): 5° or 0.05 a press.
   const onKey = (e: React.KeyboardEvent) => {
@@ -173,8 +175,8 @@ export function ShapeView() {
   // Which quantity the contours follow is decided in one place, shared with the unrolled-surface view.
   // (painted by direction they are lines of equal direction, SPEC 53; by multiplicity, of length)
   const contourQ = contoursOn ? contourQuantity(relief, paint) : null;
-  // on a spread round the white dot the dot is its centre (SPEC 58.6, 60.6)
-  const centre = spread !== 'stripes' ? probe : null;
+  // on a spread the pin is its centre (SPEC 58.6, 60.6); the white dot only reads it
+  const centre = spread !== 'stripes' ? pin : null;
   const view = useRef({ paint, relief, reliefSize, labels, fails, shapeId, quad: paintAll, contours: contourQ, marks, centre, spread });
   view.current = { paint, relief, reliefSize, labels, fails, shapeId, quad: paintAll, contours: contourQ, marks, centre, spread };
 
@@ -307,7 +309,7 @@ export function ShapeView() {
         onKeyDown={onKey}
         tabIndex={0}
         role="group"
-        aria-label={`The ${shape.noun} as a mesh surface, painted by the stored pairs. Arrow keys move the picked position${m.kind === 'between' ? ', Shift and arrow keys move the second position' : ''}. Drag to turn it, wheel to zoom, double-click to reset the view.`}
+        aria-label={`The ${shape.noun} as a mesh surface, painted by the stored pairs. Arrow keys move the picked position${m.kind === 'between' ? ', Shift and arrow keys move the second position' : ''}. Drag to turn it, wheel to zoom, double-click the background to reset the view, double-click the shape to put the pin there.`}
       >
         <div className="labels" ref={layerRef} />
         {!paintAll && (

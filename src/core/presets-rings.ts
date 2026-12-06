@@ -1,5 +1,5 @@
 /* Ring scenes (SPEC.md sections 57.5 and 58.8): scenes with Spread on Rings, each number spread as
-   rings round the white dot. Rings show from about 6 up; relief Direction with contours makes
+   rings round the pin (put where the scene's white dot is). Rings show from about 6 up; relief Direction with contours makes
    terraces, relief x ripples, two near numbers with relief Length rings of pits. On the disc family
    Rings draw true only up to 19. Run on the Shift button ("Out 30°" in Rings) spreads them outward. */
 
@@ -20,7 +20,7 @@ export const RING_SCENES: Preset[] = [
   // mound (the next, three quarters out, falls past the sheet's corners)
   s('r-pits', 'Castle moat', '10 and 12 in Rings, relief length', [w(10), w(12)],
     { shape: 'sheet', paint: 'length', relief: 'length', reliefSize: 3, probe: { u: 0.5, v: 0.5 } }),
-  s('r-offcentre', 'Off-centre ripples', '4 in Rings, the dot off centre', [w(4)],
+  s('r-offcentre', 'Off-centre ripples', '4 in Rings, the pin off centre', [w(4)],
     { shape: 'disc', paint: 'x', relief: 'x', reliefSize: 3, probe: { u: 30, v: 0.45 } }),
   s('r-ball', 'Ripples on a ball', '10 in Rings, relief x', [w(10)],
     { shape: 'sphere', paint: 'x', relief: 'x', reliefSize: 3 }),

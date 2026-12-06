@@ -230,6 +230,8 @@ body{counter-reset:fig}
 .lbl-tick{font:400 10.5px/1.2 var(--font-mono);color:var(--st-dim);background:rgba(255,255,255,.85);padding:0 2px}
 .lbl-scale{font:400 11px/1.2 var(--font-ui);color:var(--st-ink);background:rgba(255,255,255,.85);padding:0 3px}
 .lbl-name{font:400 11px/1.2 var(--font-ui);background:#fff;border:1px solid var(--st-axis);padding:1px 4px}
+/* the pin's name stands clear above its ring, which is wider than a dot */
+.lbl-pin{margin-top:-5px}
 .lbl-pit{font:400 11px/1.2 var(--font-ui);background:#fff;border:1px solid var(--st-axis);padding:1px 4px}
 .lbl-warn{font:400 11px/1.35 var(--font-ui);white-space:normal;width:220px;padding:3px 6px;background:#fff;border:1px solid var(--st-bad);color:var(--st-ink)}
 .lbl-warn b{color:var(--bad);font-weight:600}

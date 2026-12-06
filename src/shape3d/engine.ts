@@ -38,7 +38,8 @@ export interface EngineState {
   /** With paint "multiplicity": the places where patterns store (1, 0), from the store's list (not
    *  the eased one), the same object while the set of patterns is the same. Null otherwise. */
   marks: MarkSet | null;
-  /** On a spread round the white dot (SPEC 58, 60): the white dot, the spread's centre; null on Stripes. */
+  /** On a spread round the pin (SPEC 58, 60): the pin, the spread's centre, drawn as a ringed cross;
+   *  null on Stripes. The white dot only reads the pattern. */
   centre: UVPos | null;
   /** The spread in use (SPEC 58, 60); its centre is `centre`. */
   spread: Spread;
@@ -181,6 +182,28 @@ function dotTexture(fill: string | null, edge: string): THREE.CanvasTexture {
     g.strokeStyle = '#ffffff';
     g.stroke();
   }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The pin's sprite texture: a ring with a cross in it (⊕), drawn in `ink` with an `edge` on both sides
+ *  of every stroke. Its ring is wider than the white dot, so it shows round the dot when they meet. */
+function pinTexture(ink: string, edge: string): THREE.CanvasTexture {
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const R = S / 2 - 15, arm = R;
+  const strokes = () => {
+    g.beginPath();
+    g.arc(S / 2, S / 2, R, 0, Math.PI * 2);
+    g.moveTo(S / 2 - arm, S / 2); g.lineTo(S / 2 + arm, S / 2);
+    g.moveTo(S / 2, S / 2 - arm); g.lineTo(S / 2, S / 2 + arm);
+  };
+  g.lineCap = 'round';
+  strokes(); g.lineWidth = 28; g.strokeStyle = edge; g.stroke();
+  strokes(); g.lineWidth = 15; g.strokeStyle = ink; g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -368,6 +391,8 @@ export class ShapeEngine {
   onDragDot: ((which: 'probe' | 'probe2', at: { u: number; v: number }) => void) | null = null;
   /** Called every frame while the marker walks, with how far along it is (0 … 1). */
   onWalk: ((t: number) => void) | null = null;
+  /** Called with the place under a double-click on the surface: the pin goes there. */
+  onPin: ((at: { u: number; v: number }) => void) | null = null;
 
   private host: HTMLElement;
   private layer: HTMLElement;
@@ -420,6 +445,8 @@ export class ShapeEngine {
   private sizeWatch: ResizeObserver | null = null;
   /** The white dot's two pictures (light page, dark page) and the watch on the page's theme. */
   private dotMaps: { light: THREE.Texture; dark: THREE.Texture } | null = null;
+  /** The pin's two pictures, as the white dot's. */
+  private pinMaps: { light: THREE.Texture; dark: THREE.Texture } | null = null;
   private themeWatch: MutationObserver | null = null;
   private labelSize(el: HTMLElement): { w: number; h: number } {
     let sz = this.laidOut.get(el);
@@ -472,8 +499,7 @@ export class ShapeEngine {
   /** While a run is on: the list for a frame's time (store.ts runFrame), drawn every frame (SPEC 54). */
   private runTerms: ((now: number) => Term[] | null) | null = null;
   private runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: 0 };
-  /* Half detail while the surface keeps changing (a run, a drag of the white dot on a spread round
-     it, a list gliding to a preset): a change to the finest meshes costs more than a frame, so while
+  /* Half detail while the surface keeps changing (a run, a list gliding to a preset): a change to the finest meshes costs more than a frame, so while
      changes keep coming the mesh is drawn with at most LIGHT_CORNERS corners, and at full detail
      again LIGHT_REST ms after the last change. Never a band (the Möbius strip with relief). */
   private light = false;
@@ -508,6 +534,10 @@ export class ShapeEngine {
   private pathLine: THREE.Line | null = null;
   private dot!: THREE.Sprite;
   private dot2!: THREE.Sprite;
+  /** The pin (the centre of a spread), shown only on a spread. */
+  private pin!: THREE.Sprite;
+  private pinAt = [new THREE.Vector3(), new THREE.Vector3()];
+  private facePin = -1;
   private walker!: THREE.Sprite;
   private walkPts: { p: THREE.Vector3; cum: number; u: number; v: number }[] = [];
   // On a band (SPEC 32) the marks are built on both faces and the one turned toward the viewer is shown:
@@ -534,7 +564,7 @@ export class ShapeEngine {
   private shapeLabels: Label[] = [];
   private seamLabels: Label[] = [];
   private pitLabels: { l: Label; u: number; v: number }[] = [];
-  private markLabels!: { tip: Label; dot2: Label; walker: Label };
+  private markLabels!: { tip: Label; dot2: Label; walker: Label; pin: Label };
 
   // materials
   private matAxis!: THREE.LineBasicMaterial;
@@ -646,10 +676,18 @@ export class ShapeEngine {
     // black wherever nothing is painted (the owner, 2026-12-01: "i cant find the whiute dot anymore?").
     // On the dark page the dot is drawn in the inverse, so it shows white with a dark rim in both.
     this.dotMaps = { light: (this.dot.material as THREE.SpriteMaterial).map!, dark: dotTexture('#000000', '#e5e5e5') };
+    // the pin: wider than the white dot and drawn under it, so its ring shows round the dot on it
+    this.pin = sprite(pinTexture('#ffffff', '#1a1a1a'), 0.08);
+    this.pin.renderOrder = 9;
+    this.pinMaps = { light: (this.pin.material as THREE.SpriteMaterial).map!, dark: pinTexture('#000000', '#e5e5e5') };
     const themeDot = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
       const m = this.dot.material as THREE.SpriteMaterial;
-      m.map = document.documentElement.dataset.theme === 'dark' ? this.dotMaps!.dark : this.dotMaps!.light;
+      m.map = dark ? this.dotMaps!.dark : this.dotMaps!.light;
       m.needsUpdate = true;
+      const pm = this.pin.material as THREE.SpriteMaterial;
+      pm.map = dark ? this.pinMaps!.dark : this.pinMaps!.light;
+      pm.needsUpdate = true;
       if (this.state) this.invalidate();
     };
     themeDot();
@@ -669,7 +707,9 @@ export class ShapeEngine {
       tip: lab('datatip lbl-tip', 'tip', false, false, true),
       dot2: lab('lbl lbl-name', 'above', true, false, false),
       walker: lab('datatip lbl-walk lbl-tip-walk', 'tip', false, false, false),
+      pin: lab('lbl lbl-name lbl-pin', 'above', true, false, true),
     };
+    this.markLabels.pin.el.textContent = 'pin';
     // where each dashed line from the white dot meets its scale: the value it reads, in its colour
     this.readLabels = [lab('lbl lbl-read lbl-read-a', 'center', true, false, true), lab('lbl lbl-read lbl-read-b', 'center', true, false, true)];
     for (const l of this.readLabels) l.fade = true;
@@ -746,13 +786,15 @@ export class ShapeEngine {
     this.clearMarkLines();
     this.overlay?.dispose();
     this.themeWatch?.disconnect();
-    for (const sp of [this.dot, this.dot2, this.walker]) {
+    for (const sp of [this.dot, this.dot2, this.walker, this.pin]) {
       const mat = sp.material as THREE.SpriteMaterial;
       mat.map?.dispose();
       mat.dispose();
     }
     this.dotMaps?.light.dispose();
     this.dotMaps?.dark.dispose();
+    this.pinMaps?.light.dispose();
+    this.pinMaps?.dark.dispose();
     for (const mat of [this.matFloor, this.matAxis, this.matGrid, this.matBoxEdge, this.matMeshLine, this.matWire, this.matSeam, this.matPath, this.matReadU, this.matReadV, this.matReadUBack, this.matReadVBack]) mat.dispose();
     for (const pl of [this.pathLine, ...this.pathLines]) pl?.geometry.dispose();
     clearGroup(this.readLines);
@@ -775,8 +817,6 @@ export class ShapeEngine {
     if (!this.ok) return;
     const prev = this.state;
     if (this.runTerms && prev) s = { ...s, terms: prev.terms };
-    // while the white dot is dragged on Rings the engine owns the rings' centre too (moveDot)
-    if (this.drag?.which === 'probe' && prev?.centre && s.centre) s = { ...s, centre: prev.centre };
     this.state = s;
     const newShape = !this.sm || this.sm.id !== s.shapeId;
     // The Möbius strip with relief is drawn as a band (SPEC 32): another mesh, built like a new size.
@@ -788,7 +828,7 @@ export class ShapeEngine {
     this.resizeNow = false;
     const resized = !newShape && !!size && (size.NU !== this.sm!.NU || size.NV !== this.sm!.NV || rebanded);
     if (newShape || resized) this.buildShape(s.shapeId, size!.NU, size!.NV, band);
-    // Labels alone do not touch the surface. On Rings the white dot is the rings' centre (SPEC 58.6).
+    // Labels alone do not touch the surface. On a spread the pin is its centre (SPEC 58.6).
     const surface = newShape || resized || !prev || prev.terms !== s.terms || prev.paint !== s.paint || prev.relief !== s.relief
       || prev.reliefSize !== s.reliefSize || prev.fails !== s.fails || prev.quad !== s.quad || prev.contours !== s.contours
       || !sameCentre(prev.centre, s.centre) || respread;
@@ -808,7 +848,10 @@ export class ShapeEngine {
       this.readLines.visible = s.labels;
     }
     if (marksMove) this.buildMarks();
-    else if (surface) this.placeShapeLabels();
+    else {
+      if (surface) this.placeShapeLabels();
+      if (!prev || !sameCentre(prev.centre, s.centre)) this.placePin();
+    }
     this.invalidate();
   }
 
@@ -882,9 +925,7 @@ export class ShapeEngine {
       if (same2(m.probe, at)) return;
       const next = { ...m, probe: at, tip: m.tipFor ? m.tipFor(at.u, at.v) : m.tip };
       this.markState = next;
-      // on Rings the rings follow the dot in this same frame (SPEC 58.6)
-      // (the surface moved because the dot did: that is not a surface moving under a still pointer)
-      if (this.state?.centre) { this.state = { ...this.state, centre: at }; this.update(); this.dragGeom = this.geomVersion; }
+      // (on a spread the pattern stays round the pin: the dot only reads it)
       this.placeProbe(next);
     } else {
       if (!m.probe2 || same2(m.probe2, at)) return;
@@ -2258,7 +2299,32 @@ export class ShapeEngine {
     if (!m || !sm || !L) return;
     this.placeProbe(m);
     this.placeProbe2(m);
+    this.placePin();
     this.buildPath(m);
+  }
+
+  /** The pin (the centre of a spread) and its name, on a spread only; drawn as the dots are, on the
+   *  (relief) surface, on a band on the face turned toward the viewer. */
+  private placePin() {
+    const sm = this.sm, L = this.markLabels, c = this.state?.centre ?? null;
+    if (!sm || !L) return;
+    if (c) {
+      const faces = sm.band ? 2 : 1;
+      for (let f = 0; f < faces; f++) this.surfaceAt(c.u, c.v, 0.01, this.pinAt[f], f);
+      const at = this.pinAt[0]!;
+      this.pin.position.copy(at);
+      this.pin.visible = true;
+      L.pin.pos.copy(at);
+      L.pin.shown = true;
+      L.pin.el.hidden = false;
+      if (sm.band) { this.facePin = -1; this.applyFacing(); }
+    } else {
+      this.pin.visible = false;
+      L.pin.shown = false;
+      L.pin.el.hidden = true;
+    }
+    this.labelsDirty = true;
+    this.invalidate();
   }
 
   /** The white dot, its data tip, and its two dashed read-off lines with their labels. A band (SPEC 32):
@@ -2389,6 +2455,17 @@ export class ShapeEngine {
         this.faceDot2 = f2;
         this.dot2.position.copy(this.dot2At[f2]!);
         L.dot2.pos.copy(this.dot2At[f2]!);
+        this.labelsDirty = true;
+        this.dirty = true;
+      }
+    }
+    const c = this.state?.centre;
+    if (c && this.pin.visible) {
+      const fp = this.facing(c.u, c.v);
+      if (fp !== this.facePin) {
+        this.facePin = fp;
+        this.pin.position.copy(this.pinAt[fp]!);
+        L.pin.pos.copy(this.pinAt[fp]!);
         this.labelsDirty = true;
         this.dirty = true;
       }
@@ -2868,6 +2945,7 @@ export class ShapeEngine {
     this.applyFacing();
     this.fadeHidden(this.dot);
     this.fadeHidden(this.dot2);
+    this.fadeHidden(this.pin);
     this.fadeHidden(this.walker);
     // named dots and lines handed over from outside (overlay.ts); nothing at all while none are given
     (this.overlay ??= new Overlay({
@@ -2979,7 +3057,7 @@ export class ShapeEngine {
       const inSight = ats.map((at) => !this.hidden(at, 0.06));
       // nor on the two dots themselves
       const dots: Box[] = [];
-      for (const d of [this.dot, this.dot2]) {
+      for (const d of [this.dot, this.dot2, this.pin]) {
         if (!d.visible) continue;
         const p = this.tmp.copy(d.position).project(this.camera);
         const x = ((p.x + 1) / 2) * this.vw, y = ((1 - p.y) / 2) * this.vh;
@@ -3050,7 +3128,7 @@ export class ShapeEngine {
       if (show) taken.push(box);
     };
     const L = this.markLabels;
-    for (const l of [...this.seamLabels, L.tip, L.dot2, ...this.readLabels, ...this.pitLabels.map((p) => p.l), ...this.shapeLabels, ...this.contourLabels]) place(l);
+    for (const l of [...this.seamLabels, L.tip, L.dot2, L.pin, ...this.readLabels, ...this.pitLabels.map((p) => p.l), ...this.shapeLabels, ...this.contourLabels]) place(l);
     for (const s of this.startLabs) placeStart(s);
   }
 
@@ -3073,10 +3151,17 @@ export class ShapeEngine {
     this.wake();
   }
 
-  /** Double-click on the background resets the view (on the surface it is a pick). */
+  /** Double-click on the background resets the view; on the surface it puts the pin there (its first
+   *  press has already taken the white dot there). */
   private onDbl = (e: MouseEvent) => {
-    if (this.pickLocal(e.offsetX, e.offsetY)) return;
-    this.resetCamera(true);
+    const at = this.pickLocal(e.offsetX, e.offsetY);
+    if (!at) { this.resetCamera(true); return; }
+    if (e.shiftKey) return;
+    // the presses took a dot there (picked at the pointer's exact place; this event's place is
+    // rounded to a whole pixel): the pin goes exactly where that dot is, so the two coincide
+    const m = this.markState, x = e.offsetX, y = e.offsetY;
+    const near = (s: THREE.Sprite) => this.screenDist(s, x, y) <= 2;
+    this.onPin?.(m && near(this.dot) ? m.probe : m?.probe2 && near(this.dot2) ? m.probe2 : at);
   };
   private onContext = (e: Event) => { e.preventDefault(); };
   private onKeyShift = (e: KeyboardEvent) => {

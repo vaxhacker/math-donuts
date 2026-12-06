@@ -352,7 +352,7 @@ export function sumPatterns(
 /* ---- Rings (SPEC 58.3) ----
    On Rings every row depends on d alone, so the whole stored pair is one profile F(d), the rows added
    up at distance d. The mesh works d out at each corner (rings.ts ringField), then reads F from a table
-   filled once for the list (kept while only the white dot moves) and read between its steps along a
+   filled once for the list (kept while only the pin moves) and read between its steps along a
    straight line. The step is small enough for the fastest number that the table and the plain sum
    differ by less than 1e-4 (tested). */
 
@@ -403,11 +403,11 @@ export function ringTable(t: RingTable, terms: readonly Pick<Term, 'n' | 'amount
   return t;
 }
 
-/** The stored pair on a spread round the white dot (SPEC 58.3, 60.6) at every corner of a
- *  (us.length) × (vs.length) grid, u fastest, centred on the white dot c: written into sx, sy. g at
+/** The stored pair on a spread round the pin (SPEC 58.3, 60.6) at every corner of a
+ *  (us.length) × (vs.length) grid, u fastest, centred on the pin c: written into sx, sy. g at
  *  each corner, then F(g) from the table. On Rings the table runs from 0 to the largest d on the
  *  shape; on the other spreads it covers the g on the mesh now with a tenth to spare each side, so
- *  a drag of the dot seldom makes it again. */
+ *  a move of the pin seldom makes it again. */
 export function sumRings(
   id: ShapeId, terms: readonly Pick<Term, 'n' | 'amount'>[], us: ArrayLike<number>, vs: ArrayLike<number>, c: { u: number; v: number },
   sx: Float32Array, sy: Float32Array, scratch: RingScratch, spread: DotSpread = 'rings',

@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { useStore, runFrame, beatsFor, giveWay, yieldBeats, presetPatch } from './store';
-import { runList, PRESETS } from './core';
+import { useStore, runFrame, beatsFor, giveWay, yieldBeats, presetPatch, spreadKeyOf } from './store';
+import { runList, PRESETS, SHAPES, spreadGNow } from './core';
 
 const st = () => useStore.getState();
 const find = (n: number, m = 0) => st().terms.find((t) => t.n === n && t.m === m);
@@ -335,5 +335,68 @@ describe('presetPatch: what a preset would give, without giving it', () => {
         expect(rows(got)).toEqual(rows(p as Record<string, unknown>));
       }
     }
+  });
+});
+
+describe('the pin: the centre of a spread, apart from the white dot', () => {
+  beforeEach(() => st().startOver());
+  afterEach(() => st().startOver());
+  const at = (u: number, v: number) => spreadGNow(SHAPES[st().shapeId], u, v);
+
+  it('starts at the shape’s start place, as the white dot does', () => {
+    expect(st().pin).toEqual(SHAPES[st().shapeId].start);
+    expect(st().pin).toEqual(st().probe);
+  });
+
+  it('with a spread on, moving the white dot moves neither the pattern nor the spread key', () => {
+    st().setSpread('swirl');
+    const key = spreadKeyOf(st());
+    const before = [at(10, 20), at(200, 300), at(95, 140)];
+    st().setProbe({ u: 120, v: 40 });
+    expect(st().probe).toEqual({ u: 120, v: 40 });
+    expect(spreadKeyOf(st())).toBe(key);
+    expect([at(10, 20), at(200, 300), at(95, 140)]).toEqual(before);
+    // the white dot reads the pattern where it is: no longer 0 there
+    expect(at(120, 40)).not.toBe(0);
+  });
+
+  it('choosing a spread does not move the pin', () => {
+    st().setProbe({ u: 120, v: 40 });
+    const pin = st().pin;
+    st().setSpread('rings');
+    expect(st().pin).toEqual(pin);
+  });
+
+  it('setPin moves the centre', () => {
+    st().setSpread('rings');
+    const key = spreadKeyOf(st());
+    st().setPin({ u: 90, v: 30 });
+    expect(st().pin).toEqual({ u: 90, v: 30 });
+    expect(spreadKeyOf(st())).not.toBe(key);
+    // Rings: g is the distance from the pin, 0 at the pin itself
+    expect(at(90, 30)).toBeCloseTo(0, 9);
+    expect(at(st().probe.u, st().probe.v)).toBeGreaterThan(1);
+  });
+
+  it('a scene with a spread sets the pin where it sets the white dot', () => {
+    for (const pr of PRESETS) {
+      if (!pr.scene?.spread) continue;
+      st().startOver();
+      st().setProbe({ u: 100, v: 100 });
+      st().loadPreset(pr.id);
+      expect(st().pin, pr.id).toEqual(st().probe);
+    }
+    st().loadPreset('r-zeros');
+    expect(st().pin).toEqual({ u: 0.5, v: 0.5 });
+  });
+
+  it('a change of shape puts the pin at the new shape’s start', () => {
+    st().setSpread('fan');
+    st().setPin({ u: 90, v: 30 });
+    st().setShape('sheet');
+    expect(st().pin).toEqual(SHAPES.sheet.start);
+    st().setPin({ u: 0.2, v: 0.7 });
+    st().startOver();
+    expect(st().pin).toEqual(SHAPES[st().shapeId].start);
   });
 });

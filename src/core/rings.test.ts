@@ -219,15 +219,18 @@ describe('the switch in the store (58.1, 58.6)', () => {
     st().loadPreset(scene.id);
     expect(st().spread).toBe('stripes');
   });
-  it('Rings is centred on the white dot, which moves the rings with it', () => {
+  it('Rings is centred on the pin, which the white dot does not move; setPin moves the rings', () => {
     st().startOver();
     st().setSpread('rings');
-    const p = st().probe;
+    const p = st().pin;
     const s = SHAPES[st().shapeId];
-    // at the dot every row is its own amount
+    // at the pin every row is its own amount
     const sum = st().terms.reduce<Pair>((a, t) => ({ x: a.x + t.amount.x, y: a.y + t.amount.y }), { x: 0, y: 0 });
     expect(near(storedPair(s, st().terms, p.u, p.v), sum)).toBe(true);
     st().setProbe({ u: 200, v: 30 });
+    expect(near(storedPair(s, st().terms, p.u, p.v), sum)).toBe(true);
+    expect(near(storedPair(s, st().terms, 200, 30), sum)).toBe(false);
+    st().setPin({ u: 200, v: 30 });
     expect(near(storedPair(s, st().terms, 200, 30), sum)).toBe(true);
   });
   it('Multiplicity is not offered on Rings: it becomes Direction', () => {

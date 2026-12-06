@@ -473,13 +473,13 @@ export function runSay(kind: RunKind, running: boolean, k: number, shape: ShapeI
   return { name: 'keep on:', formula: <>{f}</>, text: `keep on: ${f}` };
 }
 
-/** A spread in the tool strip, pointed at (SPEC 58.4, 62.4): its angle with the white dot's numbers. */
-function spreadSay(spread: Spread, shape: ShapeInfo, probe: { u: number; v: number }): SlotText {
+/** A spread in the tool strip, pointed at (SPEC 58.4, 62.4): its angle with the pin's numbers. */
+function spreadSay(spread: Spread, shape: ShapeInfo, probe: { u: number; v: number }, pin: { u: number; v: number }): SlotText {
   // In the column's own words: what a number makes on that spread, and what a row's wave runs
-  // along (the spread's angle with the white dot's numbers, in the top bar's letters, is the tip:
+  // along (the spread's angle with the pin's numbers, in the top bar's letters, is the tip:
   // the words are kept with the spreads, in core, SPEC 60.7)
-  const w = spreadWords(spread, shape, probe);
-  const makes: Record<Spread, string> = { stripes: 'stripes', rings: 'rings round the white dot', diamonds: 'diamonds round the white dot', cross: 'bands through the white dot', fan: 'wedges round the white dot', swirl: 'arms out of the white dot' };
+  const w = spreadWords(spread, shape, probe, pin);
+  const makes: Record<Spread, string> = { stripes: 'stripes', rings: 'rings round the pin', diamonds: 'diamonds round the pin', cross: 'bands through the pin', fan: 'wedges round the pin', swirl: 'arms out of the pin' };
   const along = spread === 'stripes' ? `its wave runs ${shape.u.plain}` : spread === 'rings' ? 'its wave runs out from it, 0° to 360° away' : `its wave runs along ${SPREAD_WORDS[spread].gTimes}`;
   const base = `each number makes ${makes[spread]}`;
   const f = [`${base}; ${along}`, `${base}; its wave runs out from it`, base].find((s) => fitsSlot(`${w.name} ${s}`)) ?? base;
@@ -609,7 +609,7 @@ export function headSay(key: string, shape: ShapeInfo, spread: Spread, probe: { 
   // what runs along a wave, and the white dot's place on it
   const u = shape.u;
   if (spread !== 'stripes') {
-    const f = `${SPREAD_WORDS[spread].gTimes}, ${spread === 'rings' ? 'out from the white dot' : 'round the white dot'}`;
+    const f = `${SPREAD_WORDS[spread].gTimes}, ${spread === 'rings' ? 'out from the pin' : 'round the pin'}`;
     return { name: '0° to 360°:', formula: <>{f}</>, text: `0° to 360°: ${f}` };
   }
   const name = `${fmtNum(u.min)}${u.unit} to ${fmtNum(u.max)}${u.unit}:`;
@@ -629,6 +629,7 @@ function ListSlot() {
   const runK = useRunText((s) => (run ? s.k : 0));
   const spread = useStore((s) => s.spread);
   const probe = useStore((s) => s.probe);
+  const pin = useStore((s) => s.pin);
   const rest = rowSay(shape, spread, terms[0]);
   let say = rest;
   const parts = key.split(':');
@@ -646,7 +647,7 @@ function ListSlot() {
   } else if (key === 'why' && why) {
     say = { name: 'Refused:', formula: <span className="pslot-bad">{why}</span>, text: `Refused: ${why}` };
   } else if (parts[0] === 'spread') {
-    say = spreadSay((parts[1] ?? 'stripes') as Spread, shape, probe);
+    say = spreadSay((parts[1] ?? 'stripes') as Spread, shape, probe, pin);
   } else if (parts[0] === 'run') {
     say = runSay(parts[1] as RunKind, false, 0, shape, spread);
   } else if (parts[0] === 'term') {
@@ -679,11 +680,11 @@ function ListSlot() {
 }
 
 /** The ruler's two labels: bare numbers where the ruler starts and ends ("0°" and "360°", "0" and
- *  "1": no letter, which read as a reading); on a spread round the white dot, what the first end is
- *  ("0° at the white dot") and, on Rings, what the far one is ("360° away"). */
+ *  "1": no letter, which read as a reading); on a spread round the pin, what the first end is
+ *  ("0° at the pin") and, on Rings, what the far one is ("360° away"). */
 function rulerStart(shape: ShapeInfo, spread: Spread): string {
   if (spread === 'stripes') return `${fmtNum(shape.u.min)}${shape.u.unit === '°' ? '°' : ''}`;
-  return '0° at the white dot';
+  return '0° at the pin';
 }
 function rulerEnd(shape: ShapeInfo, spread: Spread): string {
   if (spread === 'stripes') return shape.u.unit === '°' ? '360°' : '1';
@@ -693,7 +694,7 @@ function rulerEnd(shape: ShapeInfo, spread: Spread): string {
 /** The header's words over the lanes, after "number": what the waves are drawn against. */
 function laneWords(shape: ShapeInfo, spread: Spread): string {
   if (spread === 'stripes') return shape.u.plain;
-  if (spread === 'rings') return 'out from the white dot';
+  if (spread === 'rings') return 'out from the pin';
   return `against ${SPREAD_WORDS[spread].gTimes}`;
 }
 
