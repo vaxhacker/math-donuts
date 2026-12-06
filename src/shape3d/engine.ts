@@ -17,7 +17,7 @@ import { startEndLabels } from './lookup';
 import type { Paint, Relief, ReliefSize } from '../store';
 import { makeDepthPicture, rasterise, isHidden, gridAt, rayTriangle, type DepthPicture } from './depthgrid';
 import { GRID, meshSize, sumPatterns, makeScratch, contourCrossings, bandNormals, sumRings, makeRingScratch, type SumScratch, type RingScratch } from './grid';
-import { paintInto } from './paint';
+import { paintInto, wheelBytes, WHEEL_STEPS, PAIR_PAINT_GLSL } from './paint';
 import { lastOnWay } from './edge';
 import { Overlay } from './overlay';
 
@@ -331,6 +331,10 @@ interface ShapeMesh {
    *  stripes are finer than the screen (the far edge seen side-on, a small window) the graphics card
    *  averages them toward their mean colour instead of sparkling or showing a slower, false pattern. */
   texData: Uint8Array[]; texs: THREE.DataTexture[]; mats: THREE.MeshLambertMaterial[]; meshes: THREE.Mesh[];
+  /** The paint worked out on the card (paint.ts PAIR_PAINT_GLSL): the pair's two pictures of numbers
+   *  (they read sx and sy themselves) and each paint's scale; null where the card cannot (then the
+   *  paint pictures above are filled with colours here, as before). */
+  pair: { x: THREE.DataTexture; y: THREE.DataTexture; scale: THREE.Vector3 } | null;
   sx: Float32Array; sy: Float32Array;
   scratch: SumScratch;
   /** The same on Rings (grid.ts sumRings): d at each corner and the profile's table. */
@@ -587,6 +591,8 @@ export class ShapeEngine {
     this.clearColour.set(token('--st-bg', '#ffffff'));
     r.setClearColor(this.clearColour, 1);
     r.outputColorSpace = THREE.SRGBColorSpace;
+    try { this.pairPaint = r.capabilities.isWebGL2 !== false && r.extensions.has('OES_texture_float_linear') && r.extensions.has('EXT_color_buffer_float') && !NO_PAIR_PAINT(); } catch { this.pairPaint = false; }
+    r.domElement.dataset.paint = this.pairPaint ? 'card' : 'bytes';
     host.prepend(r.domElement);
     r.domElement.setAttribute('aria-hidden', 'true');
 
@@ -1052,6 +1058,7 @@ export class ShapeEngine {
     for (const mm of this.sm?.meshes ?? []) this.scene.remove(mm);
     this.sm?.geom.dispose();
     for (const t of this.sm?.texs ?? []) t.dispose();
+    this.sm?.pair?.x.dispose(); this.sm?.pair?.y.dispose();
     for (const m of this.sm?.mats ?? []) m.dispose();
     this.sm = null;
     this.clearMarkLines();
@@ -1069,6 +1076,22 @@ export class ShapeEngine {
   }
 
   private builtMs = 0;
+  /** Whether this card can work the paint out itself (ShapeMesh.pair): pictures of real numbers that
+   *  it can blend and make smaller copies of. Set once the renderer is made. */
+  private pairPaint = false;
+  private wheel: THREE.DataTexture | null = null;
+  /** The direction wheel as a picture one row high, for the card's paint. */
+  private wheelTex(): THREE.DataTexture {
+    if (this.wheel) return this.wheel;
+    const t = new THREE.DataTexture(wheelBytes(), WHEEL_STEPS, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return (this.wheel = t);
+  }
+  /** How many rows of sx and sy the last update filled (1 when every row is the same). */
+  private fieldRows = 0;
   private buildShape(id: ShapeId, NU: number, NV: number, band = false) {
     const tBuild = performance.now();
     this.clearShape();
@@ -1186,7 +1209,39 @@ export class ShapeEngine {
     // colours. sRGB bytes, so the card decodes and averages them in linear light, exactly as the
     // corner colours were blended before.
     const texData: Uint8Array[] = [], texs: THREE.DataTexture[] = [], mats: THREE.MeshLambertMaterial[] = [];
-    for (let q = 0; q < 4; q++) {
+    const sx = new Float32Array(count), sy = new Float32Array(count);
+    // The paint on the card where it can (see ShapeMesh.pair): the pair as two pictures of numbers.
+    let pair: ShapeMesh['pair'] = null;
+    if (this.pairPaint) {
+      const numbers = (a: Float32Array) => {
+        const t = new THREE.DataTexture(a, NU + 1, NV + 1, THREE.RedFormat, THREE.FloatType);
+        t.generateMipmaps = true;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.anisotropy = this.maxAniso;
+        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+        t.needsUpdate = true;
+        return t;
+      };
+      pair = { x: numbers(sx), y: numbers(sy), scale: new THREE.Vector3(1, 1, 1) };
+      for (let q = 0; q < 4; q++) {
+        const mt = new THREE.MeshLambertMaterial({
+          side: THREE.DoubleSide, flatShading: flat,
+          polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        });
+        const u = { tPairX: { value: pair.x }, tPairY: { value: pair.y }, tWheel: { value: this.wheelTex() }, uKind: { value: q }, uScale: { value: pair.scale } };
+        mt.onBeforeCompile = (sh) => {
+          Object.assign(sh.uniforms, u);
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPairUv;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPairUv = uv;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PAIR_PAINT_GLSL}`)
+            .replace('#include <map_fragment>', 'diffuseColor.rgb *= pairPaint(vPairUv);');
+        };
+        mt.customProgramCacheKey = () => 'pair-paint';
+        mats.push(mt);
+      }
+    }
+    for (let q = 0; q < 4 && !pair; q++) {
       const data = new Uint8Array(count * 4).fill(255);
       const t = new THREE.DataTexture(data, NU + 1, NV + 1, THREE.RGBAFormat, THREE.UnsignedByteType);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -1268,7 +1323,7 @@ export class ShapeEngine {
     for (let q = 0; q < negN.length; q++) negN[q] = -baseN[q]!;
     this.sm = {
       id, shape, NU, NV, count, us, vs, base, baseN, geom, pos, nrm, flat, texData, texs, mats, meshes,
-      sx: new Float32Array(count), sy: new Float32Array(count), scratch: makeScratch(), ring: makeRingScratch(), picU, picV,
+      sx, sy, pair, scratch: makeScratch(), ring: makeRingScratch(), picU, picV,
       lineCols: every(shape.u, NU), lineRows: every(shape.v, NV), box,
       band, negN, push: band ? new Float32Array(count) : none,
       posB: band ? pos.subarray(count * 3, 2 * count * 3) : none,
@@ -1290,6 +1345,14 @@ export class ShapeEngine {
       },
     });
 
+    // the stored pair at every corner as last worked out, read by scripts/graphics.mjs; never written to
+    Object.defineProperty(this.renderer.domElement, 'fieldForChecks', {
+      configurable: true,
+      value: () => {
+        const sm = this.sm;
+        return sm && { NU: sm.NU, NV: sm.NV, rows: this.fieldRows, sx: sm.sx, sy: sm.sy, wrapsU: sm.shape.u.wraps, wrapsV: sm.shape.v.wraps };
+      },
+    });
     this.builtMs = performance.now() - tBuild;
 
     // Seam labels and pit labels.
@@ -1332,6 +1395,7 @@ export class ShapeEngine {
     const rowsSame = s.centre && spread !== 'stripes' ? (sumRings(sm.id, s.terms, sm.us, sm.vs, s.centre, sx, sy, sm.ring, spread), false)
       : sumPatterns(sm.id, s.terms, sm.us, sm.vs, sx, sy, sm.scratch);
     const W1 = NU + 1;
+    this.fieldRows = rowsSame ? 1 : NV + 1;
 
     // 2. relief: move along the true shape's normal by size × 0.11 × value, softly limited (the rule
     // is relief.ts's, the same functions the maths box writes out)
@@ -1445,7 +1509,15 @@ export class ShapeEngine {
     // multiplicity paints no picture: a plain pale surface, with the lines laid on it (buildMarkLines)
     const multi = s.paint === 'multiplicity' && !s.quad;
     const which = s.quad ? [0, 1, 2, 3] : multi ? [] : [Math.max(0, QUAD_PAINTS.indexOf(s.paint as PairPaint))];
-    for (const q of which) {
+    if (sm.pair) {
+      // on the card: it is sent the pair itself (every row, so the card's smaller copies of the
+      // picture average true numbers) and the scales
+      if (which.length) {
+        if (rowsSame) for (let j = 1; j <= NV; j++) { sx.copyWithin(j * W1, 0, W1); sy.copyWithin(j * W1, 0, W1); }
+        sm.pair.scale.set(sc.sX, sc.sY, sc.sL);
+        sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true;
+      }
+    } else for (const q of which) {
       const data = texData[q]!;
       paintInto(QUAD_PAINTS[q]!, sx, sy, rowsSame ? W1 : count, sc, data);
       if (rowsSame) for (let j = 1; j <= NV; j++) data.copyWithin(j * W1 * 4, 0, W1 * 4);
@@ -3059,6 +3131,9 @@ function gridIndex(NU: number, NV: number, step: number, outward: 1 | -1): Uint3
  *  LIGHT_COST ms, with changes no more than LIGHT_GAP ms apart, to bring it on; LIGHT_REST ms without
  *  a change brings full detail back. */
 const LIGHT_CORNERS = 480 * 480, LIGHT_COST = 9, LIGHT_GAP = 80, LIGHT_REST = 400;
+
+/** For the check scripts: a page opened with "#bytepaint" in its address paints the old way. */
+const NO_PAIR_PAINT = (): boolean => { try { return /bytepaint/.test(location.hash); } catch { return false; } };
 
 /** From this many corners a mesh is flat-shaded (ShapeMesh.flat): 480 × 480 and finer. */
 const FLAT_FROM = 230_000;

@@ -61,3 +61,56 @@ export function paintInto(paint: PaintKind, sx: Float32Array, sy: Float32Array, 
       }
   }
 }
+
+/* ---------------- the same paint worked out on the graphics card (SPEC 74.2) ----------------
+   The stored pair goes to the card as two pictures of numbers (x and y, one texel per mesh corner);
+   the card blends the PAIR between corners and over what one screen pixel covers, and only then
+   turns it into a colour, for every pixel. A thin dark line between two corners is then a line, not
+   a row of dots, and where the pattern is finer than the screen the pair averages towards (0, 0)
+   and fades instead of flickering. The colours are the same rule as paintInto above. */
+
+/** The direction wheel as a row of bytes (RGBA), for the card. */
+export function wheelBytes(): Uint8Array {
+  const out = new Uint8Array(PN * 4);
+  for (let k = 0; k < PN; k++) { out[k * 4] = WHEEL[k * 3]!; out[k * 4 + 1] = WHEEL[k * 3 + 1]!; out[k * 4 + 2] = WHEEL[k * 3 + 2]!; out[k * 4 + 3] = 255; }
+  return out;
+}
+export const WHEEL_STEPS = PN;
+
+const v3 = (c: readonly [number, number, number] | readonly number[]) => `vec3(${(c[0]! / 255).toFixed(5)}, ${(c[1]! / 255).toFixed(5)}, ${(c[2]! / 255).toFixed(5)})`;
+
+/** GLSL: `vec3 pairPaint(vec2 uv)`, the paint's colour in linear light at a place of the paint
+ *  picture. uKind: 0 direction, 1 x, 2 y, 3 length (QUAD_PAINTS order). uScale: sX, sY, sL. */
+export const PAIR_PAINT_GLSL = `
+uniform sampler2D tPairX;
+uniform sampler2D tPairY;
+uniform sampler2D tWheel;
+uniform int uKind;
+uniform vec3 uScale;
+varying vec2 vPairUv;
+const vec3 PP_SEQ[${SEQ.length}] = vec3[${SEQ.length}](${SEQ.map(v3).join(', ')});
+vec3 ppLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 pairPaint(vec2 uv) {
+  vec2 p = vec2(texture2D(tPairX, uv).r, texture2D(tPairY, uv).r);
+  float len = length(p);
+  vec3 c;
+  if (uKind == 0) {
+    if (len < 1e-9) return vec3(1.0);
+    float t = fract(atan(p.y, p.x) / 6.283185307179586);
+    vec3 wheel = texture2D(tWheel, vec2(t, 0.5)).rgb;
+    float w = len < 1.0 ? sqrt(len) : 1.0;
+    c = 1.0 + (wheel - 1.0) * w;
+  } else if (uKind == 3) {
+    float q = clamp(len / uScale.z, 0.0, 1.0) * ${(SEQ.length - 1).toFixed(1)};
+    int i = int(min(${(SEQ.length - 2).toFixed(1)}, floor(q)));
+    c = mix(PP_SEQ[i], PP_SEQ[i + 1], q - float(i));
+  } else {
+    float q = clamp((uKind == 1 ? p.x / uScale.x : p.y / uScale.y), -1.0, 1.0);
+    vec3 e = q < 0.0 ? ${v3(DIV_NEG)} : ${v3(DIV_POS)};
+    c = 1.0 + (e - 1.0) * abs(q);
+  }
+  return ppLinear(c);
+}
+`;

@@ -357,7 +357,7 @@ export function sumPatterns(
    differ by less than 1e-4 (tested). */
 
 /** The table's step for a fastest number n: n × step ≤ RING_STEP_TURN degrees. */
-const RING_STEP_TURN = 0.4;
+const RING_STEP_TURN = 0.75;
 
 export interface RingTable { terms: readonly Pick<Term, 'n' | 'amount'>[] | null; lo: number; hi: number; step: number; x: Float64Array; y: Float64Array }
 export interface RingScratch { d: Float64Array; table: RingTable }
