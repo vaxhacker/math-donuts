@@ -131,3 +131,47 @@
   font-size: var(--fs-1);
   line-height: 1.3;
 }
+
+/* (a box with no layout of its own: the menu's parts lay out as before) */
+.menu.menu-presets .pm-scope {
+  display: contents;
+}
+
+/* The shape a preset would give, beside the preset the pointer rests on (PresetPreview.tsx): a figure
+   in a 1px box, as the menu is. It floats (nothing in the menu moves) and takes no pointer. Its size
+   and place are set by the script; the canvas inside is wider than the box by the colour bar's room,
+   which the box cuts off. */
+.preset-preview {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  overflow: hidden;
+  border: 1px solid var(--st-axis);
+  border-radius: var(--radius);
+  background: var(--st-bg);
+  box-shadow: 0 1px 0 var(--st-shadow);
+  pointer-events: none;
+}
+
+.preset-preview-host {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.preset-preview-host canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* the engine's labels are made, never shown: no words on the shape */
+.preset-preview-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+}

@@ -10,6 +10,7 @@ import { FnBar, barCut, barLetters, moreWords, rowWords } from '../fn/FnPanel';
 import { ThemeToggle } from './Theme';
 import { MathsBox } from './MathsBox';
 import { GuidesButton } from '../learn';
+import { PresetPreview } from './PresetPreview';
 
 const SHAPE_OPTS = SHAPE_ROW.map((id) => ({ value: id, label: SHAPES[id].name }));
 const MORE_LABEL = 'More';
@@ -174,6 +175,8 @@ export function TopBar() {
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Content className="menu menu-presets" align="start" sideOffset={4} collisionPadding={8} aria-label="Presets">
+                {/* resting on a preset shows the shape it would give, beside it (PresetPreview.tsx) */}
+                <PresetPreview>
                 {/* SPEC section 39: scenes by the shape they set, side by side; the lists below them */}
                 <div className="pm-top">
                   <p className="menu-h pm-h">Scenes set the shape, the paint and the relief too</p>
@@ -217,6 +220,7 @@ export function TopBar() {
                     );
                   })}
                 </div>
+                </PresetPreview>
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>

@@ -382,6 +382,36 @@ function liveOf(s: Pick<State, 'shapeId' | 'measure' | 'probe' | 'probe2' | 'loo
   return measurePoint(SHAPES[s.shapeId], s.measure, s.probe, s.probe2, s.loop, s.loopSize, s.loopT);
 }
 
+/** What loading preset `id` changes, given the state now (null for an unknown id). Pure: it reads
+ *  `cur` and changes nothing. loadPreset sets exactly this; the Presets menu's preview draws
+ *  `{ ...cur, ...patch }`. A list preset gives the list (and its relief if it has one) and keeps the
+ *  rest; a scene also gives the shape and the whole picture (SPEC section 39). */
+export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | 'loop'>): Partial<State> | null {
+  const p = presetById(id);
+  if (!p) return null;
+  const terms = presetTerms(p);
+  const sc = p.scene;
+  if (!sc) return p.relief ? { terms, relief: p.relief.kind, reliefSize: p.relief.size } : { terms };
+  const patch: Partial<State> = {
+    terms,
+    paint: sc.paint ?? 'direction',
+    relief: sc.relief ?? 'none',
+    contours: !!sc.contours,
+    paintAll: !!sc.paintAll,
+    spread: sc.spread ?? 'stripes',
+    walking: false,
+  };
+  if (sc.reliefSize !== undefined) patch.reliefSize = sc.reliefSize;
+  if (sc.shape !== cur.shapeId) {
+    const probe = sc.probe ? { ...sc.probe } : { ...SHAPES[sc.shape].start };
+    Object.assign(patch, {
+      shapeId: sc.shape, probe, probe2: secondStart(sc.shape, probe), loopT: 0, picks: cur.picks + 1,
+      loop: loopsFor(sc.shape).includes(cur.loop) ? cur.loop : loopsFor(sc.shape)[0]!,
+    });
+  } else if (sc.probe) patch.probe = { ...sc.probe };
+  return patch;
+}
+
 let addSeq = 0;
 
 export const useStore = create<State>()((rawSet, get) => {
@@ -619,33 +649,8 @@ export const useStore = create<State>()((rawSet, get) => {
   },
   loadPreset(id) {
     // One update: the list, and for a scene the shape and the whole picture (SPEC section 39).
-    const p = presetById(id);
-    if (!p) return;
-    const terms = presetTerms(p);
-    const sc = p.scene;
-    if (!sc) {
-      set(p.relief ? { terms, relief: p.relief.kind, reliefSize: p.relief.size } : { terms });
-      return;
-    }
-    const cur = get();
-    const patch: Partial<State> = {
-      terms,
-      paint: sc.paint ?? 'direction',
-      relief: sc.relief ?? 'none',
-      contours: !!sc.contours,
-      paintAll: !!sc.paintAll,
-      spread: sc.spread ?? 'stripes',
-      walking: false,
-    };
-    if (sc.reliefSize !== undefined) patch.reliefSize = sc.reliefSize;
-    if (sc.shape !== cur.shapeId) {
-      const probe = sc.probe ? { ...sc.probe } : { ...SHAPES[sc.shape].start };
-      Object.assign(patch, {
-        shapeId: sc.shape, probe, probe2: secondStart(sc.shape, probe), loopT: 0, picks: cur.picks + 1,
-        loop: loopsFor(sc.shape).includes(cur.loop) ? cur.loop : loopsFor(sc.shape)[0]!,
-      });
-    } else if (sc.probe) patch.probe = { ...sc.probe };
-    set(patch);
+    const patch = presetPatch(id, get());
+    if (patch) set(patch);
   },
   setShape(id) {
     if (id === get().shapeId) return;

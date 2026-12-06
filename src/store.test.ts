@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { useStore, runFrame, beatsFor, giveWay, yieldBeats } from './store';
-import { runList } from './core';
+import { useStore, runFrame, beatsFor, giveWay, yieldBeats, presetPatch } from './store';
+import { runList, PRESETS } from './core';
 
 const st = () => useStore.getState();
 const find = (n: number, m = 0) => st().terms.find((t) => t.n === n && t.m === m);
@@ -287,5 +287,53 @@ describe('Run (SPEC 41)', () => {
     st().clear();
     st().toggleRun('shift');
     expect(st().run).toBeNull();
+  });
+});
+
+describe('presetPatch: what a preset would give, without giving it', () => {
+  beforeEach(() => st().startOver());
+  // (each load makes new row ids: compare the rows by what they hold)
+  const rows = (p: Record<string, unknown>) => ({ ...p, terms: (p.terms as { n: number; m: number; amount: unknown }[]).map((t) => [t.n, t.m, t.amount]) });
+
+  it('is null for an unknown preset', () => {
+    expect(presetPatch('no-such-preset', st())).toBeNull();
+  });
+
+  it('changes nothing in the store', () => {
+    const before = st();
+    presetPatch('r-zeros', st());
+    presetPatch('saw', st());
+    expect(st()).toBe(before);
+  });
+
+  it('a list preset gives the list and keeps the shape and the picture', () => {
+    st().setShape('sheet');
+    expect(Object.keys(presetPatch('saw', st())!)).toEqual(['terms']);
+  });
+
+  it('a scene on another shape gives the shape, the picture and the white dot', () => {
+    expect(st().shapeId).not.toBe('sheet');
+    const p = presetPatch('r-zeros', st())!;
+    expect(p.shapeId).toBe('sheet');
+    expect(p.paint).toBe('x');
+    expect(p.relief).toBe('x');
+    expect(p.reliefSize).toBe(3);
+    expect(p.spread).toBe('rings');
+    expect(p.probe).toEqual({ u: 0.5, v: 0.5 });
+    expect(p.terms!.length).toBe(29);
+  });
+
+  it('is exactly what loadPreset sets, for every preset, from two shapes', () => {
+    for (const shape of ['horn', 'sheet'] as const) {
+      for (const pr of PRESETS) {
+        st().startOver();
+        st().setShape(shape);
+        const p = presetPatch(pr.id, st())!;
+        st().loadPreset(pr.id);
+        const s = st() as unknown as Record<string, unknown>;
+        const got = Object.fromEntries(Object.keys(p).map((k) => [k, s[k]]));
+        expect(rows(got)).toEqual(rows(p as Record<string, unknown>));
+      }
+    }
   });
 });
