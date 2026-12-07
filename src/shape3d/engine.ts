@@ -709,7 +709,7 @@ export class ShapeEngine {
       walker: lab('datatip lbl-walk lbl-tip-walk', 'tip', false, false, false),
       pin: lab('lbl lbl-name lbl-pin', 'above', true, false, true),
     };
-    this.markLabels.pin.el.textContent = 'pin';
+    this.markLabels.pin.el.textContent = 'pin: the pattern’s centre (double-click moves it)';
     // where each dashed line from the white dot meets its scale: the value it reads, in its colour
     this.readLabels = [lab('lbl lbl-read lbl-read-a', 'center', true, false, true), lab('lbl lbl-read lbl-read-b', 'center', true, false, true)];
     for (const l of this.readLabels) l.fade = true;
