@@ -5,7 +5,7 @@
    (section 28), turned by the "look from" radio or by dragging. */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { joinFailures, fmtNum, fmtPair, lengthOf, storedPair, POSITIONS_PER_CYCLE } from '../core';
+import { joinFailures, joinKey, fmtNum, fmtPair, storedPair, POSITIONS_PER_CYCLE } from '../core';
 import { useStore, useBeatDraw } from '../store';
 import { positionsFor, cyclesAlong, lineAlong, type Axis } from '../core/analyse';
 import type { Pair } from '../core';
@@ -64,9 +64,10 @@ export function ViewCorkscrew({ axis, st }: { axis: Axis; st: CorkState }) {
   // (the scale is the list's, so it does not jump as the white dot moves; while a run is on the terms
   // are the same amounts turned, so it holds there too)
   const top = useMemo(() => corkTop([sum], terms), [sum, terms]);
-  // (during a run, once for its terms: a run turns the amounts and keeps which numbers are in, SPEC 54)
+  // (during a run, once for its terms where every number joins up on its own: a run turns the amounts
+  // and keeps which numbers are in, SPEC 54; else at every step, core/sum.ts joinKey)
   const running = useStore((s) => s.run !== null);
-  const failKey = running ? terms.map((t) => `${t.n},${t.m},${lengthOf(t.amount) > 0 ? 1 : 0}`).join(' ') : terms;
+  const failKey = joinKey(shape, terms, running);
   const spread = useStore((s) => s.spread);
   const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spread]); // eslint-disable-line react-hooks/exhaustive-deps
   const fail = axis === 'u' ? fails.u : fails.v;

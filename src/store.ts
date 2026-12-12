@@ -11,6 +11,9 @@ import {
 import { setNumber as setChartNumber } from './core/primes';
 import { OP_WORDS } from './core/ops';
 import { stripesShiftName } from './core/spreads';
+import { amountPlusOne } from './core/row';
+import { lengthOf } from './core/pair';
+import { AMOUNT_LIMIT, hundredth } from './core/limits';
 
 /** How the 3D figure paints the shape: by the stored pair (four ways), or by multiplicity: how many
  *  patterns store (1, 0) at each place (SPEC section 27). */
@@ -68,8 +71,9 @@ export interface State {
   setAmount(id: string, amount: Pair): void;
   /** Replace everything in the shape at once (used by operations on the whole shape). */
   setTerms(terms: Term[]): void;
-  /** Apply one of the operations in core/ops.ts to everything in the shape. */
-  applyOp(id: OpId): void;
+  /** Apply one of the operations in core/ops.ts to everything in the shape. Returns why it was
+   *  refused (an amount would pass AMOUNT_LIMIT; nothing changes then), else null. */
+  applyOp(id: OpId): string | null;
   /** The list as it was before the last change to it that can be taken back, while nothing else has
    *  changed it since: an operation, All out, a Run, a number chart rule, or a change made by hand (a
    *  number added or taken out, a row's amount or start). `from` says which: the chart shows its own
@@ -156,7 +160,9 @@ function intoRange(id: ShapeId, p: { u: number; v: number }): { u: number; v: nu
   const s = SHAPES[id];
   if (!roundFlips(s)) return p;
   const w = wrapPosition(s, p);
-  return { u: w.u, v: Math.max(s.v.min, Math.min(s.v.max, w.v)) };
+  const v = Math.max(s.v.min, Math.min(s.v.max, w.v));
+  // (a position already in range is kept as the same object, as on every other shape)
+  return w.u === p.u && v === p.v ? p : { u: w.u, v };
 }
 
 const AXIS_KEY = 'donut-sim.views.axis';
@@ -453,10 +459,11 @@ export const useStore = create<State>()((rawSet, get) => {
   picks: 0,
   lastAdded: null,
 
-  addTerm(n, at = null) {
-    // A chip is always pattern (n, 0): match on both numbers. Adding never lowers an amount: a hand-set
-    // amount goes up by 1 to at most 3; one already at 3 or more (from an operation) stays as it is;
-    // an amount with a direction gets (1, 0) added.
+  addTerm(n0, at = null) {
+    // A chip is always pattern (n, 0): match on both numbers. Adding never lowers an amount: its length
+    // goes up by 1 to at most 3, its phase kept; one already at 3 or more (from an operation) stays as
+    // it is (core/row.ts amountPlusOne, which the key's line reads too).
+    const n = hundredth(n0);
     const terms = get().terms;
     const found = terms.find((t) => t.n === n && t.m === 0);
     addSeq += 1;
@@ -464,9 +471,8 @@ export const useStore = create<State>()((rawSet, get) => {
     const undo: State['undo'] = { label: `adding number ${fmtNum(n)}`, terms, from: 'hand' };
     if (found) {
       const a = found.amount;
-      const plain = Math.abs(a.y) < 1e-12 && a.x >= 0;
-      const next = plain ? { x: a.x >= AMOUNT_MAX ? a.x : Math.min(AMOUNT_MAX, a.x + 1), y: 0 } : { x: a.x + 1, y: a.y };
-      const delta = plain ? next.x - a.x : 1;
+      const next = amountPlusOne(a);
+      const delta = lengthOf(next) - lengthOf(a);
       set({
         terms: terms.map((t) => (t === found ? { ...t, amount: next } : t)),
         lastAdded: { id: found.id, n, seq: addSeq, at, delta },
@@ -496,8 +502,10 @@ export const useStore = create<State>()((rawSet, get) => {
   },
   applyOp(id) {
     const op = OPS.find((o) => o.id === id);
-    if (!op) return;
+    if (!op) return null;
     const out = op.apply(get().terms);
+    // (an amount past AMOUNT_LIMIT, or one that is not a number at all, is refused: nothing changes)
+    if (out.some((t) => !(lengthOf(t.amount) <= AMOUNT_LIMIT))) return `an amount would pass ${fmtNum(AMOUNT_LIMIT)}: too large to draw.`;
     // Where the whole numbers change, the old patterns fade out and the new ones grow in (new ids);
     // where only the amounts change, the same terms glide to their new amounts.
     const movesN = id === 'times1' || id === 'divide1' || id === 'mirror';
@@ -505,6 +513,7 @@ export const useStore = create<State>()((rawSet, get) => {
     // (Shift's button carries one name on every spread, the shape's own: "Shift 30°", "Shift 1/12")
     const label = id === 'shift' ? stripesShiftName(SHAPES[get().shapeId]) : OP_WORDS[id].full;
     set({ terms: movesN ? withNewIds(out) : out, undo: { label, terms: get().terms, from: 'op' } });
+    return null;
   },
   setNumber(n, on) {
     const terms = get().terms;

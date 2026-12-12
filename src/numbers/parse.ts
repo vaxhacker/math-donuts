@@ -1,7 +1,7 @@
 /* Reading a typed whole number (SPEC.md section 23.1 item 1), and a value typed into a row of the list
    (section 57.2), by the same rules. */
 
-import { NUMBER_LIMIT } from '../core/limits';
+import { NUMBER_LIMIT, hundredth } from '../core/limits';
 import { fmtNum } from '../core/format';
 
 export type Typed = { ok: true; n: number } | { ok: false; why: string };
@@ -27,11 +27,12 @@ export function parseWhole(raw: string, halves = false, any = false): Typed {
   if (!NUMBER.test(s)) return notNumber(raw);
   const v = Number(s);
   // on the Möbius strip half numbers join up too (SPEC 26.3): 2.5, −0.5, 1.50
-  if (any && Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) return { ok: false, why: `${s}: at most 2 decimals.` };
+  // (decimals counted in the typed text, trailing zeros aside: "1.500" has 2, ".000000005" has 9)
+  if (any && decimalsOf(s.replace(/(\.\d*?)0+$/, '$1')) > 2) return { ok: false, why: `${s.length > 9 ? `${s.slice(0, 8)}…` : s}: at most 2 decimals.` };
   if (!any && halves && !Number.isInteger(v) && !Number.isInteger(2 * v)) return { ok: false, why: `${fmtNum(v, 6)} is not a whole or half number: on this strip only those join up.` };
   if (!any && !halves && !Number.isInteger(v)) return { ok: false, why: `${fmtNum(v, 6)} is not a whole number: no decimal point.` };
   if (Math.abs(v) > NUMBER_LIMIT) return { ok: false, why: `${fmtNum(v)} is past ${v > 0 ? '' : '−'}${NUMBER_LIMIT}: the numbers go from −${NUMBER_LIMIT} to ${NUMBER_LIMIT}.` };
-  return { ok: true, n: v === 0 ? 0 : v };
+  return { ok: true, n: hundredth(v) };
 }
 
 /** A value typed into a row (SPEC 57.2): from `min` to `max`, with at most `decimals` decimals; with

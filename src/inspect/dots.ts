@@ -4,7 +4,9 @@
 
 export type DotName = 'white' | 'hollow' | 'travelling';
 
-export const DOT_NAME: Record<DotName, string> = { white: 'the white dot', hollow: 'the hollow dot', travelling: 'the travelling dot' };
+/** Each dot's name on its own ("hollow dot": a label, a legend), and with "the" before it. */
+export const DOT_WORD: Record<DotName, string> = { white: 'white dot', hollow: 'hollow dot', travelling: 'travelling dot' };
+export const DOT_NAME: Record<DotName, string> = { white: `the ${DOT_WORD.white}`, hollow: `the ${DOT_WORD.hollow}`, travelling: `the ${DOT_WORD.travelling}` };
 
 /** Which dot the Position panel's three readings are read at. Measure off: the white dot. Between two
  *  positions: the hollow dot while the travelling dot rests on it (as it does until it is run), the

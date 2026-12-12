@@ -87,6 +87,24 @@ export function onOneLine(sx: ArrayLike<number>, sy: ArrayLike<number>, n: numbe
   return true;
 }
 
+/** The direction lines' "spacing" when the pairs all lie on one line through (0, 0) and there are no
+ *  lines: 0 where they point two opposite ways (a standing wave), DIR_ONE_WAY where they all point
+ *  one way, DIR_NO_WAY where every pair is (0, 0) and there is no direction at all. */
+export const DIR_ONE_WAY = -1, DIR_NO_WAY = -2;
+export function oneLineStep(sx: ArrayLike<number>, sy: ArrayLike<number>, n: number): number {
+  let rx = 0, ry = 0, big = 0;
+  for (let k = 0; k < n; k++) { const l = Math.hypot(sx[k]!, sy[k]!); if (l > big) { big = l; rx = sx[k]!; ry = sy[k]!; } }
+  if (big < 1e-9) return DIR_NO_WAY;
+  for (let k = 0; k < n; k++) if (sx[k]! * rx + sy[k]! * ry < -1e-6 * big * big) return 0;
+  return DIR_ONE_WAY;
+}
+/** Why there are no direction lines, for a "spacing" of 0 or below (oneLineStep). */
+export function noDirectionWords(step: number): string {
+  if (step === DIR_NO_WAY) return 'every pair is (0, 0): no direction anywhere, no lines';
+  if (step === DIR_ONE_WAY) return 'every pair points the same way: one direction, no lines';
+  return 'only two directions here (a standing wave): no lines';
+}
+
 /** The spacing of the direction lines: 30°, or 90°, then 180°, when 30° would put more than
  *  `maxLines` lines across the busiest row or column of the grid (the crowding rule of the level
  *  lines). Counted from how far round the direction turns along each row and column. */
@@ -120,14 +138,18 @@ export function isFlatField(min: number, max: number): boolean {
 /** The levels every `step` from the lowest to the highest value in the field (none for a flat field). */
 export function contourLevels(min: number, max: number, step = 0.25): number[] {
   const out: number[] = [];
-  if (isFlatField(min, max)) return out;
-  for (let k = Math.ceil(min / step - 1e-9); k * step <= max + 1e-9; k++) out.push(Math.round(k * step * 1000) / 1000);
+  // (none for a field that is not finite numbers, and never more than CONTOUR_MOST levels)
+  if (!Number.isFinite(min) || !Number.isFinite(max) || !(step > 0) || isFlatField(min, max)) return out;
+  for (let k = Math.ceil(min / step - 1e-9); k * step <= max + 1e-9 && out.length < CONTOUR_MOST; k++) out.push(Math.round(k * step * 1000) / 1000);
   return out;
 }
+/** The most levels contourLevels gives. */
+export const CONTOUR_MOST = 200;
 
 /** The spacing used: 0.25, or wider when the values span so much that lines would crowd (more
  *  than 48 levels): 0.5, 1, 2 … */
 export function contourStep(min: number, max: number): number {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 0.25;
   let step = 0.25;
   while ((max - min) / step > 48) step *= 2;
   return step;

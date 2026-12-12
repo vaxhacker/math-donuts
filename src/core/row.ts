@@ -33,6 +33,17 @@ export function toRow(a: Pair): Pair {
 export const amountText = (a: Pair): string => fmtNum(lengthOf(a));
 export const startText = (a: Pair): string => fmtDeg(directionOf(a) ?? 0);
 
+/** A press on a number that is in already (a key, a drop, Add): its amount's length + 1, to at most
+ *  3, its phase kept; an amount already at 3 or more (an operation can make one longer) stays as it
+ *  is. The key's line says what a press gives from this same sum. */
+export function amountPlusOne(a: Pair): Pair {
+  const len = lengthOf(a);
+  if (len >= ROW_AMOUNT_MAX - 1e-9) return a;
+  const next = Math.min(ROW_AMOUNT_MAX, len + 1);
+  if (len < 1e-12 || (Math.abs(a.y) < 1e-12 && a.x >= 0)) return { x: next, y: 0 };
+  return { x: (a.x / len) * next, y: (a.y / len) * next };
+}
+
 /** − and + on the amount: 0 … 3 by 0.5; from between steps, to the next step that way. */
 export const amountDown = (x: number): number => Math.max(0, Math.ceil(x / 0.5 - 1e-9) * 0.5 - 0.5);
 export const amountUp = (x: number): number => Math.min(ROW_AMOUNT_MAX, Math.floor(x / 0.5 + 1e-9) * 0.5 + 0.5);

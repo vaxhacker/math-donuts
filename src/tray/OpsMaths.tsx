@@ -9,6 +9,7 @@ import { SHIFT_DEG, START_STEP, RUN_DEG_PER_S, OP_WORDS, scrambleTurn } from '..
 import { printTerm, termAt, isZeroTerm, type Tok } from '../core/formula';
 import { SPREAD_WORDS } from '../core/rings';
 import { useStore, useListTerms, useSpreadKey, AMOUNT_MAX } from '../store';
+import { DOT_WORD } from '../inspect/dots';
 import { useSlowLive } from '../ui/SlowLive';
 import { Fx, FxN, type FxLine } from '../ui/Fx';
 import { MathsNotes } from '../app/panelMaths';
@@ -40,7 +41,7 @@ const WholeFunction = memo(function WholeFunction({ shape, terms, rings }: { sha
 /** The same with the white dot's numbers: follows the dot at most 20 times a second. */
 function AtTheDot({ shape, terms }: { shape: ShapeInfo; terms: Term[] }) {
   const live = useSlowLive();
-  const who = useStore((s) => (s.measure === 'off' ? 'white dot' : 'marker'));
+  const who = useStore((s) => (s.measure === 'off' ? DOT_WORD.white : DOT_WORD.travelling));
   const total = storedPair(shape, terms, live.u, live.v);
   const list = terms.slice(0, AT_MOST);
   const line = (w: 'cos' | 'sin'): ReactNode => {

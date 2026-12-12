@@ -1,23 +1,28 @@
 import { useEffect, useRef } from 'react';
 import { directionRGB, divergingRGB, sequentialRGB, fmtNum, SHAPES, roundFlips, type ShapeInfo } from '../core';
 import { marksRGB, marksCSS, countPos, countTicks, type MarkSet } from '../core/marks';
+import { noDirectionWords } from '../core/contour';
 import { useStore, type Relief } from '../store';
 import { MANY_LINES, START_END_CSS, type PaintRange, type PairPaint } from './engine';
 import { storesWords, startEndLabels } from './lookup';
+import { useTheme } from '../app/Theme';
 
 /** Nice tick values from 0 to max: 0, 0.5, 1 … or 0, 1, 2 … about four steps. */
-function niceTicks(max: number): number[] {
+export function niceTicks(max: number): number[] {
+  // (a top that is not a finite number above 0 has the one tick 0; never more than 12 ticks)
+  if (!(max > 0) || !Number.isFinite(max)) return [0];
   const raw = max / 4;
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw) ?? raw;
   const out: number[] = [];
-  for (let v = 0; v <= max + 1e-9; v += step) out.push(Math.round(v * 1000) / 1000);
+  for (let k = 0; k <= 12 && k * step <= max + 1e-9; k++) out.push(Math.round(k * step * 1000) / 1000);
   return out;
 }
 
 /** The colour bar at the right of the axes: a thin upright bar with ticks, numbers and a title. */
 export function ColourBar({ paint, range }: { paint: PairPaint; range: PaintRange }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
   const s = paint === 'x' ? Math.max(1, range.maxAbsX) : paint === 'y' ? Math.max(1, range.maxAbsY) : Math.max(1, range.maxLen);
   const lo = paint === 'direction' || paint === 'length' ? 0 : -s;
   const hi = paint === 'direction' ? 360 : s;
@@ -58,7 +63,8 @@ export function ColourBar({ paint, range }: { paint: PairPaint; range: PaintRang
         ))}
       </div>
       <div className="cbar-title">{title}</div>
-      {paint === 'direction' && <div className="cbar-note">paler = length nearer 0</div>}
+      {/* (a length near 0 is painted white; the dark page inverts it to black, Theme.tsx) */}
+      {paint === 'direction' && <div className="cbar-note">{theme === 'dark' ? 'darker' : 'paler'} = length nearer 0</div>}
     </div>
   );
 }
@@ -88,8 +94,8 @@ export function ReliefLegend({ relief, contours, step }: { relief: Relief; conto
       )}
       {contours === 'direction' && (
         // lines of equal direction (SPEC 53)
-        step === 0 ? (
-          <div className="legend-row">only two directions here (a standing wave): no lines</div>
+        step !== null && step <= 0 ? (
+          <div className="legend-row">{noDirectionWords(step)}</div>
         ) : (
           <>
             <div className="legend-row">

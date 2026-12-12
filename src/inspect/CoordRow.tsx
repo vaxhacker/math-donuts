@@ -76,17 +76,25 @@ export function CoordRow(props: {
     if (e.detail === 0) onChange(stepCoord(c, value, dir, e.shiftKey, flips));
   };
 
+  // Only text the reader typed is committed (once, on Enter or on leaving the field): a field that was
+  // only focused, or stepped with the arrow keys, or left with Escape, puts nothing back.
+  const edited = useRef(false);
   const commit = () => {
+    const was = edited.current;
+    edited.current = false;
     if (text === null) return;
-    const v = parseCoord(text);
     setText(null);
+    if (!was) return;
+    const v = parseCoord(text);
     if (Number.isFinite(v)) onChange(setCoord(c, v, flips));
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') { e.preventDefault(); commit(); (e.target as HTMLInputElement).blur(); }
-    else if (e.key === 'Escape') { setText(null); (e.target as HTMLInputElement).blur(); }
+    else if (e.key === 'Escape') { edited.current = false; setText(null); (e.target as HTMLInputElement).blur(); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
+      edited.current = false;
+      setText(null);
       onChange(stepCoord(c, value, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey, flips));
     }
   };
@@ -106,8 +114,8 @@ export function CoordRow(props: {
           aria-label={name}
           inputMode="decimal"
           value={text ?? shown}
-          onFocus={(e) => { setText(shown.replace('°', '')); const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
-          onChange={(e) => setText(e.target.value)}
+          onFocus={(e) => { edited.current = false; setText(shown.replace('°', '')); const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
+          onChange={(e) => { edited.current = true; setText(e.target.value); }}
           onBlur={commit}
           onKeyDown={onKey}
         />

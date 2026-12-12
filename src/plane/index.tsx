@@ -6,6 +6,7 @@
    needs lives in ./state.ts; the white dot and the list come from the shared store. */
 
 import { useStore } from '../store';
+import { DOT_NAME } from '../inspect/dots';
 import { FoldPanel } from '../ui/FoldPanel';
 import { PanelMaths } from '../app/panelMaths';
 import { PositionMode } from './PositionMode';
@@ -30,7 +31,7 @@ function PlaneFigure(): JSX.Element {
   const on = useStore((s) => s.measure !== 'off');
   const guest = usePlaneMaster((s) => s.guest);
   const setSlot = usePlaneMaster((s) => s.setSlot);
-  const title = `Arrows tip to tail: the stored pair at ${on ? 'the marker' : 'the white dot'}`;
+  const title = `Arrows tip to tail: the stored pair at ${on ? DOT_NAME.travelling : DOT_NAME.white}`;
   return (
     <div className="plane plane-master" data-figure="arrows" data-guest={guest ?? undefined}>
       <div className="plane-guest" ref={setSlot} hidden={!guest} />

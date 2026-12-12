@@ -16,6 +16,7 @@ import {
   pathBetweenOn, wrapPosition, loopRound, smallCircle, roundFlips, loopTurns, type Pair, type UV,
 } from '../core';
 import { useStore, useFigureText, useBeatDraw, useSpreadKey } from '../store';
+import { DOT_NAME } from '../inspect/dots';
 import { cyclesAlong, lineAlong, POSITIONS_CEILING } from '../core/analyse';
 import { POSITIONS_PER_CYCLE } from '../core/limits';
 import { GraphPaper, type GPArrow, type GPPath, type GPPoint, type GPLive } from '../ui/GraphPaper';
@@ -132,7 +133,9 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
   /* The walk remembers what it last wrote. Anything else that changes the position (a click or drag
      on the shape or in any figure, the arrow keys, dragging the stored pair here), Start over, or a
      change of shape or Measure ends the walk at once, and the walk never writes again after that. */
-  const timer = useRef<{ raf: number; iv: number; measOn: boolean; probe: unknown; t: number; reset: number } | null>(null);
+  // (`picks` is the store's count of the reader's own picks; `writing` is on while the walk itself
+  // moves the white dot, whose stored position may be a new object, on the Möbius strip wrapped)
+  const timer = useRef<{ raf: number; iv: number; measOn: boolean; probe: unknown; t: number; reset: number; picks: number; writing: boolean } | null>(null);
   const stop = () => {
     if (timer.current) {
       cancelAnimationFrame(timer.current.raf);
@@ -147,7 +150,8 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
   useEffect(() => useStore.subscribe((s) => {
     const w = timer.current;
     if (!w) return;
-    if (s.resetCount !== w.reset || (w.measOn ? s.loopT !== w.t : s.probe !== w.probe)) stop();
+    if (w.writing) return;
+    if (s.resetCount !== w.reset || s.picks !== w.picks || (w.measOn ? s.loopT !== w.t : s.probe !== w.probe)) stop();
   }), []);
 
   const go = () => {
@@ -166,14 +170,17 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
       const w = timer.current;
       if (!w) return;
       const s = useStore.getState();
-      if (measOn) {
-        w.t = Math.max(0, Math.min(1, t)); // what setLoopT will store
-        s.setLoopT(t);
-      } else {
-        const next = { u: sh.u.min + sp * t, v: s.probe.v };
-        w.probe = next;
-        s.setProbe(next, 'animation');
-      }
+      w.writing = true;
+      try {
+        if (measOn) {
+          w.t = Math.max(0, Math.min(1, t)); // what setLoopT will store
+          s.setLoopT(t);
+        } else {
+          s.setProbe({ u: sh.u.min + sp * t, v: s.probe.v }, 'animation');
+          // (what the store kept: on the Möbius strip a position past 360° is wrapped)
+          w.probe = useStore.getState().probe;
+        }
+      } finally { w.writing = false; }
     };
     const apply = (f: number) => {
       if (!timer.current) return; // ended by the reader: write nothing
@@ -182,13 +189,14 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
       set(tAt(f));
       setWalk({ startT, f });
     };
-    timer.current = { raf: 0, iv: 0, measOn, probe: st.probe, t: st.loopT, reset: st.resetCount };
+    timer.current = { raf: 0, iv: 0, measOn, probe: st.probe, t: st.loopT, reset: st.resetCount, picks: st.picks, writing: false };
     if (measOn) st.setWalking(true);
+    // (each step may end the walk at once, timer.current then null: nothing is scheduled after that)
     if (reducedMotion()) {
       // No smooth motion: jump in 12 even steps, a little over half a second apart.
       let k = 0;
       apply(0);
-      timer.current.iv = window.setInterval(() => { k += 1; apply(k / STEPS_REDUCED); }, 650);
+      if (timer.current) timer.current.iv = window.setInterval(() => { k += 1; apply(k / STEPS_REDUCED); }, 650);
     } else {
       const tStart = performance.now();
       const frame = (now: number) => {
@@ -198,7 +206,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
         if (f < 1 && timer.current) timer.current.raf = requestAnimationFrame(frame);
       };
       apply(0);
-      timer.current.raf = requestAnimationFrame(frame);
+      if (timer.current) timer.current.raf = requestAnimationFrame(frame);
     }
   };
 
@@ -314,7 +322,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
   const pairText = extent >= 0.5 ? fmtPair(tp) : `(${fixFor(tp.x, extent)}, ${fixFor(tp.y, extent)})`;
   const points: GPPoint[] = [{ id: 'tip', at: p, colour: 'ink', shape: 'dot', draggable: !constant, label: `stored pair ${pairText}` }];
 
-  const which = on ? 'the marker' : 'the white dot';
+  const which = on ? DOT_NAME.travelling : DOT_NAME.white;
   const dir = directionOf(tp);
   const goWord = walk ? 'Stop' : closed || flipsRound ? 'Go once round' : 'Go once along';
   // the table: eight rows of room, a "more" row and the sum, filled or not

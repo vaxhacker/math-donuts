@@ -33,6 +33,7 @@ import { patternFormulaOf, printPattern, printExpr, plain, isZeroTerm, patternFa
 import { spreadDefText, spreadGNow, CROSS_DEG, SPREAD_WORDS, type DotSpread, type Spread } from '../core/rings';
 import { spreadLabel } from '../core/spreads';
 import { contourQuantity } from '../core/analyse';
+import { DIR_NO_WAY, DIR_ONE_WAY } from '../core/contour';
 import { markKey, markSet, nearestPlace, nearestDot, storesWords, fracWords, HALF_DOTS_WORDS, type MarkSet } from '../core/marks';
 import { useStore, useSpreadKey, type Paint, type Relief } from '../store';
 import { useSlowDot } from '../ui/SlowLive';
@@ -453,7 +454,7 @@ function ReliefRow() {
     if (q === 'direction') {
       // lines of equal direction (SPEC 53)
       const d = directionOf(p);
-      if (step === 0) lines = '; no lines: the pairs point only two ways';
+      if (step !== null && step <= 0) lines = step === DIR_NO_WAY ? '; no lines: no pair has a direction' : step === DIR_ONE_WAY ? '; no lines: the pairs point only one way' : '; no lines: the pairs point only two ways';
       else {
         const st = step ?? 30;
         lines = `; lines every ${st}°${of}`;
@@ -736,7 +737,7 @@ function ReliefDetail() {
   if (cap) notes.push(['Near the axis', `the ${shape.family === 'donut' ? 'point where every A meets' : 'pole'} has no one up, so the raise is held to at most cap = ${cap} (distance from the upright axis): d ÷ (1 + (d ÷ cap)⁴)^¼; 0 there, about d where the cap is far above it`]);
   if (contours) {
     const q = contourQuantity(relief, paint);
-    if (q === 'direction') notes.push(['Contours', step === 0 ? 'the pairs all lie on one line through (0, 0): only two directions, so no lines' : `lines of equal direction every ${step ?? 30}°, the 0° line heavier: 30°, then 90°, then 180° while a row or column of the mesh would be crossed more than ${CONTOUR_LINES} times; every line runs into every pit`]);
+    if (q === 'direction') notes.push(['Contours', step !== null && step <= 0 ? (step === DIR_NO_WAY ? 'every pair is (0, 0): no direction at all, so no lines' : step === DIR_ONE_WAY ? 'every pair points the same way: one direction, so no lines' : 'the pairs all lie on one line through (0, 0): only two directions, so no lines') : `lines of equal direction every ${step ?? 30}°, the 0° line heavier: 30°, then 90°, then 180° while a row or column of the mesh would be crossed more than ${CONTOUR_LINES} times; every line runs into every pit`]);
     else notes.push(['Contours', step === 0 ? `${q} is the same at every position: no lines` : `level lines of ${q} every ${fmtNum(step ?? 0.25, 3)}: 0.25, doubled while the range would need more than 48 lines, and again while a row or column of the mesh would be crossed more than ${CONTOUR_LINES} times`]);
   }
   notes.push(['Usual name', 'tanh, the hyperbolic tangent: close to its input for small values, never past 1 or −1']);

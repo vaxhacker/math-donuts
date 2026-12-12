@@ -176,6 +176,10 @@ function sphereBearing(T: number, A: number, T0: number, A0: number): { e: numbe
   return { e: Math.sin(dA) * s, n: s0 * Math.cos(T * D) - Math.cos(T0 * D) * s * Math.cos(dA) };
 }
 
+/** Is a place at distance d (degrees) from the dot, whose bearing's two sides have length h, the
+ *  place opposite the dot, up to rounding? (There h is a rounding error, under 1e-9.) */
+const sphereOpposite = (d: number, h: number): boolean => d > 90 && h < 1e-9;
+
 /** The place's two offsets from the centre c, a and b, in degrees (SPEC 60.2). Their length is
  *  ringDistance (tested to 1e-9). */
 export function spreadOffsets(shape: ShapeLike, u: number, v: number, c: UV): AB {
@@ -191,8 +195,9 @@ export function spreadOffsets(shape: ShapeLike, u: number, v: number, c: UV): AB
       const d = ringDistance(shape, u, v, c);
       const { e, n } = sphereBearing(v, u, c.v, c.u);
       const h = Math.hypot(e, n);
-      // at the dot d is 0; at the place opposite it there is no one direction: 0° by rule
-      return h > 0 ? { a: (d * e) / h, b: (d * n) / h } : { a: 0, b: d };
+      // at the dot d is 0; at the place opposite it there is no one direction: 0° by rule (there e
+      // and n are left as rounding errors, not 0: sphereOpposite)
+      return h > 0 && !sphereOpposite(d, h) ? { a: (d * e) / h, b: (d * n) / h } : { a: 0, b: d };
     }
     case 'strip': {
       const k = ringK(shape);
@@ -414,7 +419,8 @@ export function spreadField(spread: DotSpread, shape: ShapeLike, us: ArrayLike<n
           const d = (2 * Math.asin(Math.min(1, Math.sqrt(hT2 + w * hA[i]!)))) / D;
           const e = sA[i]! * sT, n = s0 * cT - c0 * sT * cA[i]!;
           const h = Math.hypot(e, n);
-          const a = h > 0 ? (d * e) / h : 0, b = h > 0 ? (d * n) / h : d;
+          const by = h > 0 && !sphereOpposite(d, h);
+          const a = by ? (d * e) / h : 0, b = by ? (d * n) / h : d;
           put(j * W + i, g(a, b, a, b));
         }
       }

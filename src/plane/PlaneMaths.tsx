@@ -5,6 +5,7 @@
 import { SHAPES, add, fmtNum, fmtPair, lengthOf, mul, termPair, amountName, patternName, numberJoins, roundFlips, stripLineNote, fades, SPREAD_WORDS, type Pair } from '../core';
 import { POSITIONS_PER_CYCLE } from '../core/limits';
 import { useStore, useSpreadKey } from '../store';
+import { DOT_NAME } from '../inspect/dots';
 import { useSlowLive } from '../ui/SlowLive';
 import { Fx, type FxLine } from '../ui/Fx';
 import { Say } from '../app/MathsUsed';
@@ -52,7 +53,7 @@ function PositionMaths() {
     { id: 's', name: 'stored', formula: live.length ? <>x: {pairs.slice(0, FIRST).map((p) => fmtNum(p.x)).join(' + ')}{live.length > FIRST ? ' + …' : ''}; y: {pairs.slice(0, FIRST).map((p) => fmtNum(p.y)).join(' + ')}{live.length > FIRST ? ' + …' : ''}</> : <Say>nothing in the {shape.noun}: (0, 0)</Say>, value: fmtPair(sum), ink: 'c' },
   ];
   const rounds: FxLine[] = measure !== 'off' ? [
-    { id: 'm', name: 'trip', formula: <Say>Measure is on: Go once round walks the marker along the Measure {measure === 'between' ? 'path' : 'loop'}</Say> },
+    { id: 'm', name: 'trip', formula: <Say>Measure is on: Go once round walks {DOT_NAME.travelling} along the Measure {measure === 'between' ? 'path' : 'loop'}</Say> },
   ] : rings ? [
     { id: 'r', name: w.marks, formula: <Say>the {w.marks} stay round the pin: going along, each arrow turns by n × the change in {w.g}</Say> },
   ] : shown.map((t) => ({

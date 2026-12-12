@@ -11,8 +11,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, onOneLine, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread } from '../core';
+import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, onOneLine, oneLineStep, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread } from '../core';
 import { marksRGB, countPos, isStartEnd, type MarkSet } from '../core/marks';
+import { MESH_STEPS_PER_CYCLE } from '../core/limits';
+import { DOT_WORD } from '../inspect/dots';
 import { startEndLabels } from './lookup';
 import type { Paint, Relief, ReliefSize } from '../store';
 import { makeDepthPicture, rasterise, isHidden, gridAt, rayTriangle, type DepthPicture } from './depthgrid';
@@ -122,6 +124,8 @@ const WALL_UPRIGHT = true;
 export { RELIEF_LIMIT };
 /** One walk round a loop takes this long. */
 const WALK_MS = 6000;
+/** With reduced motion asked for, the walk jumps a twelfth of a trip this often (ms). */
+const WALK_STEP_MS = 650;
 /** Size of the depth picture (cells across and down one set of axes). */
 const PIC_W = 240, PIC_H = 160;
 /** The depth picture uses every PIC_STEP-th line of today's grid (GRID); on a denser mesh the step
@@ -231,7 +235,9 @@ interface Scale {
 
 const range = (a: number, b: number, step: number) => {
   const out: number[] = [];
-  for (let w = a; w <= b + 1e-9; w += step) out.push(Math.round(w * 1000) / 1000);
+  // (nothing for ends or a step that are not finite; never more than 100 values)
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !(step > 0)) return out;
+  for (let k = 0; k <= 100 && a + k * step <= b + 1e-9; k++) out.push(Math.round((a + k * step) * 1000) / 1000);
   return out;
 };
 
@@ -429,6 +435,7 @@ export class ShapeEngine {
   private camAnim: { from: THREE.Vector3; to: THREE.Vector3; z0: number; t0: number } | null = null;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
+  private tmp3 = new THREE.Vector3();
   private tmpN = new THREE.Vector3();
   private sizes = new WeakMap<HTMLElement, { t: string; w: number; h: number }>();
   /** A box the white dot's tip keeps clear of (the key printed over the figure), canvas px, or null. */
@@ -490,6 +497,8 @@ export class ShapeEngine {
   // pointer work is done once a frame, however many events arrive
   private hoverAt: { x: number; y: number } | null = null;
   private hoverPending = false;
+  /** When the hover pick last ran (frame time). */
+  private hoverPickAt = 0;
   private dragAt: { x: number; y: number } | null = null;
   /** Where the pointer last was during a drag, and the surface (geomVersion) the dot was last picked
    *  on: a surface that moved under a still pointer (relief during a run) is picked again (SPEC 54). */
@@ -540,6 +549,11 @@ export class ShapeEngine {
   private facePin = -1;
   private walker!: THREE.Sprite;
   private walkPts: { p: THREE.Vector3; cum: number; u: number; v: number }[] = [];
+  /** The measured path at full resolution and the turn at each of its points: the marker is placed
+   *  from these (walkPts, a thinned copy, draws the line); and the face its copy starts on. */
+  private walkPath: UVPos[] = [];
+  private walkCum: number[] | null = null;
+  private walkFace = 0;
   // On a band (SPEC 32) the marks are built on both faces and the one turned toward the viewer is shown:
   // the dots' places on each face, the read-off lines and the path starting on each face, and which
   // face is shown now (−1: not picked yet).
@@ -551,6 +565,8 @@ export class ShapeEngine {
   private faceDot = -1;
   private faceDot2 = -1;
   private walkT = 0;
+  /** When the walk last jumped (reduced motion only). */
+  private walkStepAt = 0;
   /** Phase of the walk, 0 … 1 per round trip (for back and forth: there and back). */
   private walkPhase = 0;
   private wasHeld = true;
@@ -861,13 +877,24 @@ export class ShapeEngine {
     const z = meshSize(s.shapeId, s.terms, spreadOf(s));
     if (!this.light || band) return z;
     let { NU, NV } = z;
-    while (NU * NV > LIGHT_CORNERS && Math.max(NU, NV) % 2 === 0) { if (NU >= NV) NU /= 2; else NV /= 2; }
+    // (never below the steps the fastest pattern needs along a side, MESH_STEPS_PER_CYCLE a time
+    // round: that side is then kept, and the mesh may stay above LIGHT_CORNERS)
+    const needU = Math.ceil(MESH_STEPS_PER_CYCLE * z.cyclesU), needV = Math.ceil(MESH_STEPS_PER_CYCLE * z.cyclesV);
+    while (NU * NV > LIGHT_CORNERS) {
+      const canU = NU % 2 === 0 && NU / 2 >= needU, canV = NV % 2 === 0 && NV / 2 >= needV;
+      if (canU && (NU >= NV || !canV)) NU /= 2;
+      else if (canV) NV /= 2;
+      else break;
+    }
     return { ...z, NU, NV };
   }
 
   private setLight(on: boolean) {
     if (this.light === on || !this.state) return;
     this.light = on;
+    // (a mesh that cannot be lighter, every side already at the steps it needs: nothing is rebuilt)
+    const z = this.sizeFor(this.state, false);
+    if (this.sm && z.NU === this.sm.NU && z.NV === this.sm.NV) return;
     this.resizeNow = true;
     const t0 = performance.now();
     this.setState({ ...this.state });
@@ -900,6 +927,9 @@ export class ShapeEngine {
     } else if (m.holdT !== null && this.walker.visible && this.walkT !== m.holdT) {
       // a scrub (only where the marker is held)
       this.walkT = m.holdT; this.placeWalker(m.holdT); changed = true;
+    } else if ((p.holdT === null) !== (m.holdT === null)) {
+      // held to running or back: the frame loop, which may be asleep, is woken to walk it
+      changed = true;
     }
     // (nothing changed: nothing is drawn again)
     if (changed) { this.labelsDirty = true; this.invalidate(); }
@@ -1017,38 +1047,45 @@ export class ShapeEngine {
     this.rayO.set(nx, ny, -1).unproject(this.camera);
     this.camera.getWorldDirection(this.rayD);
     const { NU, NV, pos, shape } = sm;
-    const W = NU + 1, RU = sm.picU + 1, RV = sm.picV + 1;
-    const i0 = Math.max(0, Math.floor(g.fi) - RU), i1 = Math.min(NU - 1, Math.floor(g.fi) + RU);
-    const j0 = Math.max(0, Math.floor(g.fj) - RV), j1 = Math.min(NV - 1, Math.floor(g.fj) + RV);
+    const W = NU + 1;
     let best = Infinity, bi = g.fi, bj = g.fj;
     const o = this.rayO, d = this.rayD, h = this.hitOut;
     // a band (SPEC 32) has two faces on the same grid: a corner of either is the same position
     const faces = sm.band ? 2 : 1;
-    for (let f = 0; f < faces; f++) {
-      const off = f * sm.count;
-      for (let j = j0; j <= j1; j++) {
-        for (let i = i0; i <= i1; i++) {
-          const A = off + j * W + i, B = A + 1, C = A + W, Dk = C + 1;
-          if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, A, B, Dk, h) && h.t < best) {
-            best = h.t; bi = i + h.u + h.v; bj = j + h.v;
+    // the cells round the estimate; where the ray meets none of them, three times as far round once
+    // more; where it meets none of those either, the point is off the surface (null)
+    for (const reach of [1, 3]) {
+      if (best < Infinity) break;
+      const RU = reach * (sm.picU + 1), RV = reach * (sm.picV + 1);
+      const i0 = Math.max(0, Math.floor(g.fi) - RU), i1 = Math.min(NU - 1, Math.floor(g.fi) + RU);
+      const j0 = Math.max(0, Math.floor(g.fj) - RV), j1 = Math.min(NV - 1, Math.floor(g.fj) + RV);
+      for (let f = 0; f < faces; f++) {
+        const off = f * sm.count;
+        for (let j = j0; j <= j1; j++) {
+          for (let i = i0; i <= i1; i++) {
+            const A = off + j * W + i, B = A + 1, C = A + W, Dk = C + 1;
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, A, B, Dk, h) && h.t < best) {
+              best = h.t; bi = i + h.u + h.v; bj = j + h.v;
+            }
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, A, Dk, C, h) && h.t < best) {
+              best = h.t; bi = i + h.u; bj = j + h.u + h.v;
+            }
           }
-          if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, A, Dk, C, h) && h.t < best) {
-            best = h.t; bi = i + h.u; bj = j + h.u + h.v;
+        }
+      }
+      // a band's rim along an edge the window reaches: a point on it is the edge position there
+      if (sm.band) {
+        for (let e = 0; e < 2; e++) {
+          if (e === 0 ? j0 !== 0 : j1 !== NV - 1) continue;
+          for (let i = i0; i <= i1; i++) {
+            const a = 2 * sm.count + (e * W + i) * 2, b = a + 2, c = a + 1, dd = a + 3; // this column's corners (first face, second), then the next column's
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, b, dd, h) && h.t < best) { best = h.t; bi = i + h.u + h.v; bj = e ? NV : 0; }
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, dd, c, h) && h.t < best) { best = h.t; bi = i + h.u; bj = e ? NV : 0; }
           }
         }
       }
     }
-    // a band's rim along an edge the window reaches: a point on it is the edge position there
-    if (sm.band) {
-      for (let e = 0; e < 2; e++) {
-        if (e === 0 ? j0 !== 0 : j1 !== NV - 1) continue;
-        for (let i = i0; i <= i1; i++) {
-          const a = 2 * sm.count + (e * W + i) * 2, b = a + 2, c = a + 1, dd = a + 3; // this column's corners (first face, second), then the next column's
-          if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, b, dd, h) && h.t < best) { best = h.t; bi = i + h.u + h.v; bj = e ? NV : 0; }
-          if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, dd, c, h) && h.t < best) { best = h.t; bi = i + h.u; bj = e ? NV : 0; }
-        }
-      }
-    }
+    if (best === Infinity) return null;
     return {
       u: shape.u.min + (Math.max(0, Math.min(NU, bi)) / NU) * (shape.u.max - shape.u.min),
       v: shape.v.min + (Math.max(0, Math.min(NV, bj)) / NV) * (shape.v.max - shape.v.min),
@@ -1424,6 +1461,9 @@ export class ShapeEngine {
     this.changeCost = performance.now() - t0;
   }
 
+  /** What the stored pairs in the mesh (sx, sy) were last worked out for. */
+  private pairsFor: { sm: object; terms: readonly Term[]; spread: Spread; cu: number; cv: number; rowsSame: boolean } | null = null;
+
   private updateNow() {
     const sm = this.sm, s = this.state;
     if (!sm || !s) return;
@@ -1432,11 +1472,22 @@ export class ShapeEngine {
     // 1. the stored pair at every vertex: one factor along each coordinate per term (grid.ts)
     // (when every row is the same, the range and the paint are worked out on the first row only)
     // (on Rings: d at each corner, then the profile F(d); SPEC 58.3)
+    // (worked out again only when what they depend on changed: the mesh, the list, the spread or the
+    // pin; a change of paint, of the four at once or of the lines alone keeps the pairs as they are)
     const spread = spreadOf(s);
-    const rowsSame = s.centre && spread !== 'stripes' ? (sumRings(sm.id, s.terms, sm.us, sm.vs, s.centre, sx, sy, sm.ring, spread), false)
-      : sumPatterns(sm.id, s.terms, sm.us, sm.vs, sx, sy, sm.scratch);
+    const cu = s.centre?.u ?? NaN, cv = s.centre?.v ?? NaN;
+    const P = this.pairsFor;
+    let rowsSame: boolean;
+    if (P && P.sm === sm && P.terms === s.terms && P.spread === spread && Object.is(P.cu, cu) && Object.is(P.cv, cv)) rowsSame = P.rowsSame;
+    else {
+      rowsSame = s.centre && spread !== 'stripes' ? (sumRings(sm.id, s.terms, sm.us, sm.vs, s.centre, sx, sy, sm.ring, spread), false)
+        : sumPatterns(sm.id, s.terms, sm.us, sm.vs, sx, sy, sm.scratch);
+      this.pairsFor = { sm, terms: s.terms, spread, cu, cv, rowsSame };
+    }
     const W1 = NU + 1;
     this.fieldRows = rowsSame ? 1 : NV + 1;
+    // where the shape joins up and the pairs join up across it too (s.fails: they do not)
+    const joinU = sm.shape.u.wraps && !s.fails.u, joinV = sm.shape.v.wraps && !s.fails.v;
 
     // 2. relief: move along the true shape's normal by size × 0.11 × value, softly limited (the rule
     // is relief.ts's, the same functions the maths box writes out)
@@ -1524,15 +1575,16 @@ export class ShapeEngine {
         pos[k * 3 + 1] = base[k * 3 + 1]! + baseN[k * 3 + 1]! * d;
         pos[k * 3 + 2] = base[k * 3 + 2]! + baseN[k * 3 + 2]! * d;
       }
-      // relief Direction (SPEC 55): where the shape joins up, the first and the last column (row) are
-      // the same positions, so they take the same height: no tear (rounding could put one at 0° and
-      // the other just under 360°)
+      // relief Direction (SPEC 55): where the shape joins up and the pairs join up too, the first and
+      // the last column (row) are the same positions, so they take the same height: no tear (rounding
+      // could put one at 0° and the other just under 360°). Where the pairs do not join up (a number
+      // that is not whole) the two sides keep their own heights: that seam is true.
       if (rel === 'direction' && amt !== 0) {
         const cp = (a: number, b: number) => { pos[b * 3] = pos[a * 3]!; pos[b * 3 + 1] = pos[a * 3 + 1]!; pos[b * 3 + 2] = pos[a * 3 + 2]!; };
-        if (sm.shape.u.wraps) for (let j = 0; j <= NV; j++) cp(j * W1, j * W1 + NU);
-        if (sm.shape.v.wraps) for (let i = 0; i <= NU; i++) cp(i, NV * W1 + i);
+        if (joinU) for (let j = 0; j <= NV; j++) cp(j * W1, j * W1 + NU);
+        if (joinV) for (let i = 0; i <= NU; i++) cp(i, NV * W1 + i);
         // SPEC 55.1: the wall upright, its top and foot on the 0° line (wall.ts)
-        if (WALL_UPRIGHT) standWall(s.shapeId, s.reliefSize, sm.shape.u.wraps, sm.shape.v.wraps, sx, sy, base, baseN, pos, NU, NV);
+        if (WALL_UPRIGHT) standWall(s.shapeId, s.reliefSize, joinU, joinV, sx, sy, base, baseN, pos, NU, NV);
       }
     }
     // With relief off the surface is the true shape: positions and normals are left alone (and not sent
@@ -1540,8 +1592,10 @@ export class ShapeEngine {
     const moved = amt !== 0 || this.lastAmt !== 0;
     if (amt === 0 && this.lastAmt !== 0) { pos.set(base); nrm.set(baseN); }
     else if (amt !== 0 && !sm.band) {
-      if (sm.flat) lineNormals(pos, nrm, NU, NV, sm.shape, sm.lineCols, sm.lineRows);
-      else gridNormals(pos, nrm, NU, NV, sm.shape, true);
+      // (across a seam the pairs do not join, the normals are one-sided: the two sides are apart)
+      const join = { u: joinU, v: joinV };
+      if (sm.flat) lineNormals(pos, nrm, NU, NV, sm.shape, sm.lineCols, sm.lineRows, join);
+      else gridNormals(pos, nrm, NU, NV, sm.shape, true, join);
     }
     this.lastAmt = amt;
 
@@ -1553,8 +1607,8 @@ export class ShapeEngine {
     if (sm.pair) {
       // on the card: it is sent the pair itself (every row, so the card's smaller copies of the
       // picture average true numbers) and the scales
+      // (every row is in sx and sy already: sumPatterns copies a row that every row shares itself)
       if (which.length) {
-        if (rowsSame) for (let j = 1; j <= NV; j++) { sx.copyWithin(j * W1, 0, W1); sy.copyWithin(j * W1, 0, W1); }
         sm.pair.scale.set(sc.sX, sc.sY, sc.sL);
         sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true;
       }
@@ -2019,7 +2073,8 @@ export class ShapeEngine {
     const sets: { seg: Float64Array; name: string; heavy: boolean; rgb: readonly number[] }[] = [];
     if (q === 'direction') {
       // a standing wave (every pair on one line through (0, 0)) has only two directions: no lines
-      if (onOneLine(sx, sy, count)) { this.dirOneLine = true; this.onContours?.(0); return; }
+      // (and one direction, or none at all, has none either: each is said apart, core/contour.ts)
+      if (onOneLine(sx, sy, count)) { this.dirOneLine = true; this.onContours?.(oneLineStep(sx, sy, count)); return; }
       const step = directionStep(sx, sy, NU, NV, CONTOUR_LINES);
       this.contourWide = step !== 30 ? { step, base: 30 } : null;
       this.onContours?.(step);
@@ -2372,7 +2427,7 @@ export class ShapeEngine {
       const at = this.dot2At[0]!;
       this.dot2.position.copy(at);
       this.dot2.visible = true;
-      L.dot2.el.textContent = 'second position';
+      L.dot2.el.textContent = DOT_WORD.hollow;
       L.dot2.pos.copy(at);
       L.dot2.shown = true;
       L.dot2.el.hidden = false;
@@ -2402,19 +2457,20 @@ export class ShapeEngine {
     // The path: on a band, one copy starting on each face (a loop twice round the strip then runs once
     // round on each face: going past the 0° line carries it onto the other face).
     this.walkSets = [];
+    this.walkPath = m.path ?? [];
+    this.walkCum = m.walk;
+    this.walkFace = 0;
     if (m.path && m.path.length > 1) {
+      // (thinned to about 360 points for the line only; the last point once)
       const step = Math.max(1, Math.floor(m.path.length / 360));
+      const N = m.path.length;
       for (let f = 0; f < faces; f++) {
         const pts: THREE.Vector3[] = [], walk: ShapeEngine['walkPts'] = [];
-        for (let i = 0; i < m.path.length; i += step) {
+        for (let i = 0; i < N; i = i === N - 1 ? N : Math.min(N - 1, i + step)) {
           const q = this.surfaceAt(m.path[i]!.u, m.path[i]!.v, 0.012, new THREE.Vector3(), f);
           pts.push(q);
           walk.push({ p: q, cum: m.walk?.[i] ?? 0, u: m.path[i]!.u, v: m.path[i]!.v });
         }
-        const last = m.path[m.path.length - 1]!;
-        const qe = this.surfaceAt(last.u, last.v, 0.012, new THREE.Vector3(), f);
-        pts.push(qe);
-        walk.push({ p: qe, cum: m.walk?.[m.path.length - 1] ?? 0, u: last.u, v: last.v });
         const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.matPath);
         this.marks.add(line);
         if (sm.band) this.pathLines.push(line); else this.pathLine = line;
@@ -2445,6 +2501,7 @@ export class ShapeEngine {
       this.readSets.forEach((g, q) => { g.visible = q === f; });
       this.pathLines.forEach((l, q) => { l.visible = q === f; });
       this.walkPts = this.walkSets[f] ?? [];
+      this.walkFace = f;
       if (this.walker.visible) this.placeWalker(m.holdT ?? this.walkT);
       this.labelsDirty = true;
       this.dirty = true;
@@ -2483,7 +2540,9 @@ export class ShapeEngine {
       const other = isU ? shape.v : shape.u;
       const from = isU ? p.v : p.u;
       let d = (typeof sc.meet === 'function' ? sc.meet(w) : sc.meet) - from;
-      if (other.wraps) {
+      // (round the Möbius strip the line keeps to its side of the 0° line: across it the position is
+      // on the other side of the middle line, and the line would reach the scale at 1 − across)
+      if (other.wraps && !roundFlips(shape)) {
         const r = other.max - other.min;
         d = ((((d % r) + r * 1.5) % r) - r / 2); // the shorter way round
       }
@@ -2516,11 +2575,19 @@ export class ShapeEngine {
 
   private placeWalker(t: number) {
     const L = this.markLabels;
-    const n = this.walkPts.length;
-    if (n < 2) return;
-    const w = this.walkPts[Math.min(n - 1, Math.round(t * (n - 1)))]!;
-    this.walker.position.copy(w.p);
-    L.walker.pos.copy(w.p);
+    const P = this.walkPath, n = P.length;
+    if (n < 2 || this.walkPts.length < 2) return;
+    // the exact place at t on the full path (its points are at t = i ÷ (n − 1), and it is straight
+    // between them in the coordinates), as the store's own position for t is; the turn likewise
+    const x = Math.max(0, Math.min(1, t)) * (n - 1), i = Math.min(n - 2, Math.floor(x)), f = x - i;
+    const A = P[i]!, B = P[i + 1]!, C = this.walkCum;
+    const w = {
+      u: A.u + (B.u - A.u) * f, v: A.v + (B.v - A.v) * f,
+      cum: C ? (C[i] ?? 0) + ((C[i + 1] ?? 0) - (C[i] ?? 0)) * f : 0,
+    };
+    const p = this.surfaceAt(w.u, w.v, 0.012, this.tmp3, this.walkFace);
+    this.walker.position.copy(p);
+    L.walker.pos.copy(p);
     L.walker.shown = true;
     L.walker.el.hidden = false;
     // The tip's rows: built once, then only the numbers change (fixed-width cells, so it never jitters).
@@ -2530,7 +2597,8 @@ export class ShapeEngine {
     const tu = back.u, tv = back.v;
     const rows = this.markState?.tipAt?.(tu, tv) ?? [];
     const valid = this.markState?.turnValid !== false;
-    const keys = rows.map((r) => r[0]).join('|') + (valid ? '|turned' : '');
+    // (the turn row's name differs between a path and a loop: it is part of the key)
+    const keys = rows.map((r) => r[0]).join('|') + (valid ? (this.markState?.pingPong ? '|turn-from' : '|turned') : '');
     if (keys !== this.tipKeys) {
       this.tipKeys = keys;
       const dl = document.createElement('dl');
@@ -2542,7 +2610,7 @@ export class ShapeEngine {
         this.tipCells.push(dd);
       };
       for (const r of rows) add(r[0]);
-      if (valid) add(this.markState?.pingPong ? 'turn from white to here' : 'turned so far');
+      if (valid) add(this.markState?.pingPong ? `turned from ${DOT_WORD.white}` : 'turned so far');
       L.walker.el.replaceChildren(dl);
     }
     const vals = rows.map((r) => r[1]);
@@ -2843,7 +2911,10 @@ export class ShapeEngine {
     }
     if (this.controls.update()) { this.dirty = true; this.labelsDirty = true; this.picStale = true; busy = true; }
     // half detail while the surface keeps changing, full detail once it rests (see `light`)
-    if (this.state && this.sm && !this.sm.band) {
+    // (a band is never drawn at half detail: one made while it was on simply ends it, with nothing to
+    // rebuild, so it does not keep the loop awake)
+    if (this.state && this.sm && this.sm.band) this.light = false;
+    else if (this.state && this.sm) {
       if (!this.light && this.changeRun >= 2 && this.changeCost > LIGHT_COST && this.sm.NU * this.sm.NV > LIGHT_CORNERS) this.setLight(true);
       else if (this.light && performance.now() - this.changedAt > LIGHT_REST) this.setLight(false);
     }
@@ -2889,8 +2960,12 @@ export class ShapeEngine {
         if (moved || now - this.toldAt >= 100) { this.toldAt = now; this.onDragDot?.(this.drag.which, at); }
       }
     }
+    // the view, the size or the surface moved under a pointer that stayed where it was: the cursor and
+    // the hover tip are picked again there (at most every 100 ms while it keeps moving, and once it rests)
+    if (this.hoverAt && !this.drag && (this.picStale || this.picMat[32] !== this.geomVersion) && (!busy || now - this.hoverPickAt >= 100)) this.hoverPending = true;
     if (this.hoverPending && !this.drag) {
       this.hoverPending = false;
+      this.hoverPickAt = now;
       const h = this.hoverAt;
       const at = h ? this.pickLocal(h.x, h.y) : null;
       // (near a dot a press takes it, as on the shape: the same crosshair)
@@ -2906,18 +2981,26 @@ export class ShapeEngine {
       if (m.holdT !== null) {
         if (this.walkT !== m.holdT) { this.walkT = m.holdT; walkerMoved = true; }
         this.wasHeld = true;
-      } else if (!this.reduced) {
+      } else {
         // Run: round and round a loop, back and forth along a path; one trip in WALK_MS.
         // resuming keeps the direction it was going (out, or back on the return leg)
         if (this.wasHeld) {
           this.walkPhase = m.pingPong ? (this.walkBack ? 1 - this.walkT / 2 : this.walkT / 2) : this.walkT;
           this.wasHeld = false;
+          this.walkStepAt = now;
         }
-        this.walkPhase = (this.walkPhase + dt / (m.pingPong ? 2 * WALK_MS : WALK_MS)) % 1;
-        this.walkT = m.pingPong ? 1 - Math.abs(1 - 2 * this.walkPhase) : this.walkPhase;
-        this.walkBack = m.pingPong && this.walkPhase > 0.5;
-        this.onWalk?.(this.walkT);
-        walkerMoved = true;
+        // with reduced motion asked for: no smooth motion, a jump of a twelfth of a trip every
+        // WALK_STEP_MS (the Position panel's Go once round steps the same way)
+        const steps = m.pingPong ? 24 : 12;
+        const stepNow = this.reduced && now - this.walkStepAt >= WALK_STEP_MS;
+        if (!this.reduced) this.walkPhase = (this.walkPhase + dt / (m.pingPong ? 2 * WALK_MS : WALK_MS)) % 1;
+        else if (stepNow) { this.walkStepAt = now; this.walkPhase = ((Math.round(this.walkPhase * steps) + 1) % steps) / steps; }
+        if (!this.reduced || stepNow) {
+          this.walkT = m.pingPong ? 1 - Math.abs(1 - 2 * this.walkPhase) : this.walkPhase;
+          this.walkBack = m.pingPong && this.walkPhase > 0.5;
+          this.onWalk?.(this.walkT);
+          walkerMoved = true;
+        }
         busy = true;
       }
       if (walkerMoved) { this.placeWalker(this.walkT); this.dirty = true; }
@@ -3226,9 +3309,9 @@ const FLAT_FROM = 230_000;
 /** gridNormals for the corners on the mesh lines only (every corner of the given columns and rows):
  *  all a flat-shaded mesh needs, since only its lines use the normals (to sit just off the surface).
  *  One-sided at an edge that does not wrap; a corner with no slope keeps the normal it had. */
-function lineNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, cols: readonly number[], rows: readonly number[]) {
+function lineNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, cols: readonly number[], rows: readonly number[], join = { u: true, v: true }) {
   const W = NU + 1;
-  const wu = shape.u.wraps && shape.family !== 'strip', wv = shape.v.wraps;
+  const wu = shape.u.wraps && shape.family !== 'strip' && join.u, wv = shape.v.wraps && join.v;
   const sign = shape.outward;
   const one = (i: number, j: number) => {
     let jp = j + 1, jm = j - 1;
@@ -3249,7 +3332,7 @@ function lineNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, s
   for (const j of rows) for (let i = 0; i <= NU; i++) one(i, j);
 }
 
-function gridNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, relief = false) {
+function gridNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, shape: ShapeInfo, relief = false, join = { u: true, v: true }) {
   const W = NU + 1;
   const strip = shape.family === 'strip';
   // The Möbius strip is never averaged across its join: each end column takes its neighbour across the
@@ -3257,7 +3340,8 @@ function gridNormals(P: Float32Array, N: Float32Array, NU: number, NV: number, s
   // each end gets its own true normal (the two ends' normals are opposite, as the strip has one side,
   // and each face is lit from the side the camera sees). With relief on the surface jumps there, so
   // the ends take one-sided differences instead.
-  const wu = shape.u.wraps && !strip, wv = shape.v.wraps;
+  // (`join`: false where relief is on and the pairs do not join across that seam: one-sided there)
+  const wu = shape.u.wraps && !strip && join.u, wv = shape.v.wraps && join.v;
   const sign = shape.outward;
   const degenerate: number[] = [];
   for (let j = 0; j <= NV; j++) {

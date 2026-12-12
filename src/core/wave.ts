@@ -52,6 +52,9 @@ export interface WaveForm {
 
 const f2 = (v: number) => (Math.round(v * 100) / 100).toString();
 
+/** The most points a lane's path has for each px of its width (plus 64). */
+export const WAVE_POINTS_PER_PX = 4;
+
 /** The lane's path for number `n` across `width` px. */
 export function waveForm(n: number, width: number, bandPx = 4): WaveForm {
   const W = Math.max(1, width);
@@ -62,9 +65,11 @@ export function waveForm(n: number, width: number, bandPx = 4): WaveForm {
   if (P < bandPx) {
     return { kind: 'band', d: `M0 ${f2(top)}H${f2(W)}V${f2(bottom)}H0Z`, edge: `M0 ${f2(top)}H${f2(W)}M0 ${f2(bottom)}H${f2(W)}`, period: P };
   }
-  // 12 points a wave at least, and no more than 2 px apart (a slow wave stays round)
-  const step = Math.min(P / 12, 2);
+  // 12 points a wave at least, and no more than 2 px apart (a slow wave stays round); and never more
+  // points than WAVE_POINTS_PER_PX for each px of the lane, however slow the wave (one wave of a
+  // slow one is many lanes long: its points are then further apart, where it is all but straight)
   const end = W + P;
+  const step = Math.max(Math.min(P / 12, 2), end / (WAVE_POINTS_PER_PX * W + 64));
   const count = Math.ceil(end / step);
   let d = '';
   for (let i = 0; i <= count; i++) {

@@ -571,6 +571,8 @@ export function contourField(shape: Shape, terms: Term[], q: ContourQ, nu: numbe
 
 /** A round number at or above v: 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10 … */
 export function niceTop(v: number): number {
+  // (a value that is not a finite number above 0: 1)
+  if (!(v > 0) || !Number.isFinite(v)) return 1;
   const p = Math.pow(10, Math.floor(Math.log10(v)));
   for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v - 1e-9) return m * p;
   return 10 * p;

@@ -74,10 +74,17 @@ export function mountShell(fallback: () => void): boolean {
   if (root.dataset.theme === 'dark') root.style.background = '#0f0f0f';
   document.documentElement.style.overflow = 'hidden';
   document.body.style.margin = '0';
-  let up = false;
-  window.addEventListener('message', (e) => { if (e.data === HELLO && e.source === frame.contentWindow) up = true; });
-  window.setTimeout(() => {
-    if (up) return;
+  // The page in the frame says hello once it is up: the wait for it then ends, and so does the
+  // listening (on the fallback too, so nothing keeps hold of the removed frame).
+  let waiting = 0;
+  const hello = (e: MessageEvent) => {
+    if (e.data !== HELLO || e.source !== frame.contentWindow) return;
+    window.removeEventListener('message', hello);
+    window.clearTimeout(waiting);
+  };
+  window.addEventListener('message', hello);
+  waiting = window.setTimeout(() => {
+    window.removeEventListener('message', hello);
     window.removeEventListener('resize', fit);
     window.removeEventListener('focus', focus);
     frame.remove();

@@ -271,6 +271,7 @@ function Between({ shape, terms, from, to, walk }: { shape: ShapeInfo; terms: Te
   const deg = (d: number | null) => (d === null ? 'none: (0, 0)' : `${fmtNum(d, 1)}°`);
   const per = shape.u.unit === '°' ? '1°' : '1';
   const bad = walk.throughPit || walk.noJoin;
+  const stripes = useStore((s) => s.spread === 'stripes');
   return (
     <>
       {/* the hollow dot's picker lives here, where it works (it was two dead rows in the Position
@@ -293,7 +294,7 @@ function Between({ shape, terms, from, to, walk }: { shape: ShapeInfo; terms: Te
         {walk.throughPit ? (
           <><dt className="measure-warn">through a pit, a position storing (0, 0)</dt><dd className="measure-warn">no turn</dd></>
         ) : walk.noJoin ? (
-          <><dt className="measure-warn">pairs do not join up along the red seam</dt><dd className="measure-warn">no turn</dd></>
+          <><dt className="measure-warn">{stripes ? 'pairs do not join up along the red seam' : 'the pairs jump on the way'}</dt><dd className="measure-warn">no turn</dd></>
         ) : r.steady ? (
           <><dt>turned for every {per} moved {shape.u.plain}</dt>{r.rate === null ? <dd>none: no move</dd> : <dd className="c-c">{signed(r.rate, '°', 2)}</dd>}</>
         ) : (
@@ -311,10 +312,14 @@ function Loop({ shape, loop, loopSize, walk, probe, steps }: { shape: ShapeInfo;
   const twice = loopTurns(shape, loop) === 2;
   const bad = walk.throughPit || walk.noJoin;
   const count = countOf(walk.total);
+  const stripes = useStore((s) => s.spread === 'stripes');
   const shrink = loopCanShrink(shape, loop);
   let verdict: string;
   if (walk.throughPit) verdict = 'the loop goes through a pit: no count';
-  else if (walk.noJoin) verdict = 'the pairs do not join up along the red seam: no count';
+  // (round the pin the pairs may jump where no red seam is drawn: where dir passes 0°)
+  else if (walk.noJoin) verdict = stripes ? 'the pairs do not join up along the red seam: no count' : 'the pairs jump on the way round: no count';
+  // (Fan and Swirl: round the pin the pairs have no one value, so a count says nothing of pits)
+  else if (shrink && walk.jumpInside) verdict = 'the pin is inside, where every direction meets: no pit is needed';
   else if (shrink && count !== 0) verdict = 'a pit is inside this loop';
   else if (shrink) verdict = 'no pit inside this loop (or the pits inside cancel)';
   else verdict = count !== 0 ? 'this loop cannot shrink to a position' : 'this loop cannot shrink, but here the turning cancels out';

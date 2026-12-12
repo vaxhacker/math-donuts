@@ -360,8 +360,12 @@ export function sumPatterns(
 const RING_STEP_TURN = 0.75;
 
 export interface RingTable { terms: readonly Pick<Term, 'n' | 'amount'>[] | null; lo: number; hi: number; step: number; x: Float64Array; y: Float64Array }
-export interface RingScratch { d: Float64Array; table: RingTable }
-export const makeRingScratch = (): RingScratch => ({ d: new Float64Array(0), table: { terms: null, lo: 0, hi: 0, step: 1, x: new Float64Array(0), y: new Float64Array(0) } });
+/** `d` holds g at every corner, and `field` says what it was worked out for (the shape, the grid's two
+ *  arrays, the spread and the pin) with its least and most: kept while only the list changes (a run's
+ *  every step), worked out again when one of those changes. */
+export interface RingField { id: ShapeId; us: ArrayLike<number>; vs: ArrayLike<number>; spread: DotSpread; cu: number; cv: number; lo: number; hi: number }
+export interface RingScratch { d: Float64Array; table: RingTable; field: RingField | null }
+export const makeRingScratch = (): RingScratch => ({ d: new Float64Array(0), table: { terms: null, lo: 0, hi: 0, step: 1, x: new Float64Array(0), y: new Float64Array(0) }, field: null });
 
 /** F(g) = Σ amount × cis(n × g) at g = lo, lo + step, lo + 2·step, … up to `hi`, into the table (kept
  *  when the list is the same array as last time and the table already reaches from lo to hi). Each
@@ -414,9 +418,16 @@ export function sumRings(
 ): void {
   const shape = SHAPES[id];
   const count = us.length * vs.length;
-  if (scratch.d.length !== count) scratch.d = new Float64Array(count);
+  if (scratch.d.length !== count) { scratch.d = new Float64Array(count); scratch.field = null; }
   const d = scratch.d;
-  const got = spreadField(spread, shape, us, vs, c, d);
+  // g at every corner: worked out again only when the shape, the grid, the spread or the pin changed
+  const F = scratch.field;
+  let got: { lo: number; hi: number };
+  if (F && F.id === id && F.us === us && F.vs === vs && F.spread === spread && F.cu === c.u && F.cv === c.v) got = F;
+  else {
+    got = spreadField(spread, shape, us, vs, c, d);
+    scratch.field = { id, us, vs, spread, cu: c.u, cv: c.v, lo: got.lo, hi: got.hi };
+  }
   let t: RingTable;
   if (spread === 'rings') t = ringTable(scratch.table, terms, spreadRange(spread, shape).hi);
   else {

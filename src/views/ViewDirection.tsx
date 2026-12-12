@@ -26,13 +26,15 @@ export function timesRound(n: number): string {
 
 /** Axis range and ticks for an unwrapped direction: from 0 to 360° at least, round steps. */
 export function climbAxis(values: (number | null)[]): { lo: number; hi: number; ticks: number[] } {
-  const known = values.filter((d): d is number => d !== null);
+  // (only finite values count; the step grows until there are at most 6 of them, so the ticks are few)
+  const known = values.filter((d): d is number => d !== null && Number.isFinite(d));
   let lo = Math.min(0, ...known), hi = Math.max(360, ...known);
   const span = hi - lo;
-  const step = [90, 180, 360, 720, 1440, 2880].find((st) => span / st <= 6) ?? 5760;
+  let step = 90;
+  while (span / step > 6) step *= 2;
   lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
   const ticks: number[] = [];
-  for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(t);
+  for (let k = 0; k <= 8 && lo + k * step <= hi + 1e-9; k++) ticks.push(lo + k * step);
   return { lo, hi, ticks };
 }
 

@@ -27,6 +27,7 @@ import { PullMathsNow, PullKernel } from './Maths';
 import { useOverflows } from '../views/MathsUsed';
 import { Stepper } from '../ui/Stepper';
 import { useStore } from '../store';
+import { DOT_NAME } from '../inspect/dots';
 import { arrowKeys, pick } from '../views/common';
 import { coordAt, coordGoing, coordPlain, coordTick } from '../views/words';
 import { Steps, type StepsData } from './Steps';
@@ -314,7 +315,7 @@ const StepsTable = memo(function StepsTable(p: LiveIn & { third: string; average
           <th scope="col">step</th>
           <th scope="col">what</th>
           <th scope="col"><div className="pull-cell">
-            <Ln>{measuring ? 'at the marker,' : 'at your position,'}</Ln>
+            <Ln>{measuring ? `at ${DOT_NAME.travelling},` : 'at your position,'}</Ln>
             {/* on a line whose coordinate is not an angle, the angle it counts as is in row 2's sum
                 and in the panel's maths ("A on this line") */}
             <Ln><span className="pull-tab">{coordAt(c, t)}</span></Ln>

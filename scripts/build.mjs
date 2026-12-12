@@ -138,10 +138,13 @@ if (!DEV) {
   await ctx.watch();
   watch(join(ROOT, 'src'), { recursive: true }, (_, f) => { if (last && String(f).endsWith('.css')) emit(last).then(() => console.log('restyled')); });
   createServer((req, res) => {
-    try {
+    // (the page is read first: the answer's head is written once, 200 with the page or 503 without it)
+    let page;
+    try { page = readFileSync(OUT); } catch { page = null; }
+    if (page) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(readFileSync(OUT));
-    } catch {
+      res.end(page);
+    } else {
       res.writeHead(503);
       res.end('building');
     }

@@ -6,6 +6,7 @@ import { pitsOf, roundFlips, wrapPosition, type ShapeInfo } from './shapes';
 import { storedPair, type Term } from './sum';
 import { turnAlong, cyclesAlong, POSITIONS_CEILING } from './analyse';
 import { POSITIONS_PER_CYCLE } from './limits';
+import { ringCentre, spreadNow, spreadGNow } from './rings';
 
 export interface UV { u: number; v: number }
 
@@ -20,6 +21,9 @@ export interface Walk {
   noJoin: boolean;
   /** Where the pits are, as fractions of the way along the path (0 … 1), by the one rule. */
   pits: number[];
+  /** Fan and Swirl: the path goes round the pin (or another place where every direction meets).
+   *  The pairs have no one value there, so a count round it says nothing about pits. */
+  jumpInside: boolean;
 }
 
 /** THE pit rule, for the Measure panel, the loop dashboard and the shape alike: a position on the path
@@ -131,6 +135,37 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
     }
   }
 
+  // jumps of the spread itself on the way (Fan and Swirl: where dir passes 0°, the pair of a number
+  // that is not whole jumps; and wherever else a spread meets itself with a jump): every step over
+  // which g changes by more than 90° is halved 40 times, keeping the half where g changes most, and
+  // the pairs at the two ends of what is left are compared
+  const spread = spreadNow();
+  let jumpInside = false;
+  if (spread !== 'stripes') {
+    const gs = path.map((p) => spreadGNow(shape, p.u, p.v));
+    const jtol = 1e-4 * (maxLen + 1);
+    const at = (A: UV, B: UV, f: number): UV => ({ u: A.u + shortMove(shape.u, A.u, B.u) * f, v: A.v + shortMove(shape.v, A.v, B.v) * f });
+    for (let i = 1; i < n && !noJoin; i++) {
+      if (!(Math.abs(gs[i]! - gs[i - 1]!) > 90)) continue;
+      const A = path[i - 1]!, B = path[i]!;
+      let lo = 0, hi = 1, glo = gs[i - 1]!, ghi = gs[i]!;
+      for (let k = 0; k < 40; k++) {
+        const m = (lo + hi) / 2, q = at(A, B, m), gm = spreadGNow(shape, q.u, q.v);
+        if (Math.abs(gm - glo) >= Math.abs(ghi - gm)) { hi = m; ghi = gm; } else { lo = m; glo = gm; }
+      }
+      const qa = at(A, B, lo), qb = at(A, B, hi);
+      const sa = storedPair(shape, terms, qa.u, qa.v), sb = storedPair(shape, terms, qb.u, qb.v);
+      if (Math.abs(sa.x - sb.x) > jtol || Math.abs(sa.y - sb.y) > jtol) noJoin = true;
+    }
+    // Fan and Swirl: dir winds once round the pin (and round each place where the offsets meet at 0
+    // again); a path round such a place goes round a place where every direction meets
+    if (spread === 'fan' || spread === 'swirl') {
+      let wind = 0;
+      for (let i = 1; i < n; i++) wind += turnBetween(gs[i - 1]!, gs[i]!);
+      jumpInside = Math.abs(wind) > 180;
+    }
+  }
+
   // The turn from one sample to the next follows the pair between them (turnAlong splits any step of
   // more than 45°): with a large whole number in the shape the direction can swing most of the way
   // round between two samples, and the short way round would then count the wrong number of turns.
@@ -146,7 +181,7 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
     if (d !== null) { prev = d; prevI = i; }
     cum.push(total);
   }
-  return { cum, total, throughPit, noJoin, pits };
+  return { cum, total, throughPit, noJoin, pits, jumpInside };
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -406,7 +441,9 @@ let lastWalk: { key: unknown[]; out: MeasureWalk } | null = null;
 export function measureWalk(
   shape: ShapeInfo, terms: Term[], kind: 'between' | 'loop', probe: UV, probe2: UV, loop: 'u' | 'v' | 'circle', size: number,
 ): MeasureWalk {
-  const key = [shape, terms, kind, probe, probe2, loop, size];
+  // (the pairs on the path depend on the spread in use and its pin as well: core/rings.ts)
+  const c = ringCentre();
+  const key = [shape, terms, kind, probe, probe2, loop, size, spreadNow(), c.u, c.v];
   if (lastWalk && lastWalk.key.every((k, i) => k === key[i])) return lastWalk.out;
   const steps = walkSteps(shape, terms, kind, loop);
   const route = measurePath(shape, kind, probe, probe2, loop, size, steps);

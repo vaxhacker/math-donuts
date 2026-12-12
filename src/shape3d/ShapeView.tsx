@@ -1,7 +1,7 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures,
+  SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures, joinKey,
   roundFlips, type Pair, type Term,
 } from '../core';
 import { contourQuantity } from '../core/analyse';
@@ -14,6 +14,7 @@ import { useMeasure } from './Measure';
 import { useFigFacts } from '../app/figFacts';
 import { PanelMaths } from '../app/panelMaths';
 import { PictureMaths } from './PictureMaths';
+import { DOT_NAME } from '../inspect/dots';
 
 export const DROP_ID = 'shape';
 
@@ -54,9 +55,10 @@ export function ShapeView() {
   useDndActive.current = !!active;
   const dragN = active?.data.current?.n as number | undefined;
 
-  // (during a run, once for its terms: a run turns the amounts and keeps which numbers are in, SPEC 54)
+  // (during a run, once for its terms where every number joins up on its own: a run turns the amounts
+  // and keeps which numbers are in, SPEC 54; else at every step, core/sum.ts joinKey)
   const running = useStore((s) => s.run !== null);
-  const failKey = running ? terms.map((t) => `${t.n},${t.m},${lengthOf(t.amount) > 0 ? 1 : 0}`).join(' ') : terms;
+  const failKey = joinKey(shape, terms, running);
   // (on Rings every number joins up: d is one number at each place, SPEC 58.1)
   const spread = useStore((s) => s.spread);
   const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spread]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -309,7 +311,7 @@ export function ShapeView() {
         onKeyDown={onKey}
         tabIndex={0}
         role="group"
-        aria-label={`The ${shape.noun} as a mesh surface, painted by the stored pairs. Arrow keys move the picked position${m.kind === 'between' ? ', Shift and arrow keys move the second position' : ''}. Drag to turn it, wheel to zoom, double-click the background to reset the view, double-click the shape to put the pin there.`}
+        aria-label={`The ${shape.noun} as a mesh surface, painted by the stored pairs. Arrow keys move ${DOT_NAME.white}${m.kind === 'between' ? `, Shift and arrow keys move ${DOT_NAME.hollow}` : ''}. Drag to turn it, wheel to zoom, double-click the background to reset the view, double-click the shape to put the pin there.`}
       >
         <div className="labels" ref={layerRef} />
         {!paintAll && (

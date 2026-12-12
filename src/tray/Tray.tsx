@@ -19,7 +19,7 @@ import { spreadSay as spreadWords, stripesShiftName } from '../core/spreads';
 import { Toks } from '../app/settingsMaths';
 import { ListMaths } from './OpsMaths';
 import { create } from 'zustand';
-import { amountDown, amountUp, startText, startStep, amountText, rowAmount, addTitle } from '../core/row';
+import { amountDown, amountUp, amountPlusOne, startText, startStep, amountText, rowAmount, addTitle } from '../core/row';
 import { parseRowValue } from '../numbers/parse';
 
 export const CHIP_VALUES = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
@@ -224,9 +224,10 @@ export function numbersSay(key: string, shape: ShapeInfo, terms: Term[], why: st
     const joins = spread !== 'stripes' || numberJoins(shape, n);
     if (t) {
       // in the shape: how much of it (printed under its number), and what a press does now: more
-      const len = lengthOf(t.amount);
+      // (what a press gives is the store's own sum, amountPlusOne: the phase stays)
+      const len = lengthOf(t.amount), next = lengthOf(amountPlusOne(t.amount));
       const is = `in the ${shape.noun} at amount ${fmtNum(len)}`;
-      const press = len >= AMOUNT_MAX - 1e-9 ? `; ${fmtNum(len)} is the most: a press gives no more` : `; a press gives more: amount ${fmtNum(Math.min(AMOUNT_MAX, len + 1))}`;
+      const press = next <= len + 1e-9 ? `; ${fmtNum(len)} is the most: a press gives no more` : `; a press gives more: amount ${fmtNum(next)}`;
       const full = `${is}${press}; “out” in its row takes it out`;
       const f = [full, is + press, `at amount ${fmtNum(len)}${press}`].find((s) => fitsSlot(`${name} ${s}`)) ?? is;
       say = { name, formula: <>{f}</>, text: `${name} ${full}` };
@@ -905,7 +906,7 @@ function ListPanel() {
           : spread !== 'stripes' && id === 'shift' ? `${op.name(shape)}: ${SPREAD_WORDS[spread].shiftDoes(`${SHIFT_DEG}°`)}` : op.name(shape)}
         aria-label={`${full}${w.does ? `: ${ROW_PART_WORDS[OP_CHANGES[id]]} ${w.does}` : ''}`}
         data-slot={`op:${id}`}
-        onClick={() => a.applyOp(id)}
+        onClick={() => { const why = a.applyOp(id); if (why) refuse(why); }}
       >
         {/* (Shift is named by the shape alone, the same on every spread: "Shift 30°", "Shift 1/12";
             on a shape measured across, its words say a twelfth of what) */}

@@ -14,6 +14,12 @@ function signed(s: string): string {
 
 export function fmtNum(v: number, decimals = 2): string {
   if (!Number.isFinite(v)) return '–';
+  // (toFixed writes 1e21 and more with an exponent: the zeros are stripped from the part before it,
+  // never from the exponent, "2.81e+30")
+  if (Math.abs(v) >= 1e21) {
+    const [m, e] = v.toExponential(decimals).split('e');
+    return `${signed(strip(m!))}e${e}`;
+  }
   return signed(strip(v.toFixed(decimals)));
 }
 

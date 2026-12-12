@@ -2,7 +2,7 @@
    is the sum of amount × pattern over the terms. */
 
 import { add, mul, lengthOf, directionOf, ZERO, type Pair } from './pair';
-import { wrapPosition, type Shape } from './shapes';
+import { wrapPosition, numberJoins, type Shape } from './shapes';
 import { fmtNum, fmtDeg } from './format';
 
 export interface Term {
@@ -50,6 +50,15 @@ export function joinFailures(shape: Shape, terms: Term[]): { u: boolean; v: bool
     if (shape.v.wraps && !joins({ u: fu, v: shape.v.min }, 0, rv)) out.v = true;
   }
   return out;
+}
+
+/** What joinFailures depends on, for a part that keeps its answer: the list itself; but while a run
+ *  is on and every number in it joins up on its own, only which numbers are in (a run turns the
+ *  amounts and keeps the numbers, and whole numbers join up at any phase). Numbers that do not join
+ *  up on their own may cancel at one phase and not at another: then the list itself, every step. */
+export function joinKey(shape: Shape, terms: Term[], running: boolean): unknown {
+  if (!running || !terms.every((t) => numberJoins(shape, t.n) && isWhole(t.m))) return terms;
+  return terms.map((t) => `${t.n},${t.m},${lengthOf(t.amount) > 0 ? 1 : 0}`).join(' ');
 }
 
 /** "pattern 3", or "pattern (3, 1)" where the shape uses a second number and it is not 0. */

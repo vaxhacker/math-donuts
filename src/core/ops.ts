@@ -5,6 +5,7 @@ import { cis, mul, lengthOf, type Pair } from './pair';
 import { newTermId } from './presets';
 import { fades, type Shape } from './shapes';
 import type { Term } from './sum';
+import { hundredth } from './limits';
 
 export type OpId = 'shift' | 'times1' | 'divide1' | 'rate' | 'mirror' | 'instep' | 'smear' | 'scramble';
 
@@ -25,10 +26,12 @@ const clean = (p: Pair): Pair => ({
   y: Math.abs(p.y) < 1e-12 ? 0 : p.y,
 });
 
-/** Add together terms with the same whole numbers, and drop terms whose amount is (0, 0). */
+/** Add together terms with the same whole numbers, and drop terms whose amount is (0, 0). Every
+ *  number is kept to its hundredth first (0.1 + 1 − 1 is 0.1 again, not 0.10000000000000009). */
 export function combine(terms: Term[]): Term[] {
   const out: Term[] = [];
-  for (const t of terms) {
+  for (const t0 of terms) {
+    const t = { ...t0, n: hundredth(t0.n), m: hundredth(t0.m) };
     const same = out.find((o) => o.n === t.n && o.m === t.m);
     if (same) same.amount = clean({ x: same.amount.x + t.amount.x, y: same.amount.y + t.amount.y });
     else out.push({ ...t, amount: clean(t.amount) });

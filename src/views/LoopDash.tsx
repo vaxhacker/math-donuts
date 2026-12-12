@@ -16,6 +16,7 @@ import { measureWalk, walkCycles, loopTurns, countOf, loopCanShrink, PIT_RULE_WO
 import { wrapPosition } from '../core/shapes';
 import { niceTop, POSITIONS_CEILING } from '../core/analyse';
 import { useStore, useFigureTerms, useSpreadKey, type LoopKind, type Measure } from '../store';
+import { DOT_NAME, DOT_WORD } from '../inspect/dots';
 import { GraphPaper, type GPPoint } from '../ui/GraphPaper';
 import { FoldPanel } from '../ui/FoldPanel';
 import { Plot, Label, valueTicks, waveD, INK, type Scales } from './chart';
@@ -47,6 +48,7 @@ interface Walked {
   throughPit: boolean;
   /** The path crosses a seam the stored pairs do not join across (from walkTurn): no turn, no count. */
   noJoin: boolean;
+  jumpInside: boolean;
   pits: number[];
   isLoop: boolean;
   canShrink: boolean;
@@ -99,12 +101,12 @@ function walk(shape: ShapeInfo, terms: Term[], measure: Measure, loop: LoopKind,
   const what = kind === 'between'
     ? 'from the white dot to the hollow one, in a straight line in the coordinates'
     : loop === 'circle'
-      ? `a small circle of size ${fmtNum(loopSize)} round the picked position`
+      ? `a small circle of size ${fmtNum(loopSize)} round ${DOT_NAME.white}`
       : loop === 'u'
         ? `${turns === 2 ? 'twice' : 'once'} ${coordPlain(shape.u)}, at ${coordAt(shape.v, probe.v)}${turns === 2 ? `, then at ${fmtCoord(1 - probe.v, shape.v.unit)} on the second round` : ''}`
         : `once ${coordPlain(shape.v)}, at ${coordAt(shape.u, probe.u)}`;
   return {
-    shape, path, f, pairs, lens, unwrapped, raw, total: w.total, throughPit: w.throughPit, noJoin: w.noJoin, pits,
+    shape, path, f, pairs, lens, unwrapped, raw, total: w.total, throughPit: w.throughPit, noJoin: w.noJoin, jumpInside: w.jumpInside, pits,
     isLoop, canShrink: isLoop && loopCanShrink(shape, loop), what, cycles: walkCycles(shape, terms, kind, loop),
     turns,
     twice: turns === 2 ? `This loop goes twice round the strip: that is how far it is back to where you started.${Math.abs(probe.v - 0.5) < 1e-9 ? ' (On the middle line it meets itself after once round; it goes twice round here too, for one rule.)' : ''}` : null,
@@ -151,7 +153,7 @@ const seriesOf = (() => {
         ? 'The path of the pair from one end to the other; (0, 0) is marked.'
         : W.throughPit
           ? 'The path passes through (0, 0): that is the pit on the loop.'
-          : `The path goes ${count === 0 ? '0 times' : Math.abs(count) === 1 ? 'once' : `${Math.abs(count)} times`} round (0, 0)${count < 0 ? ', clockwise' : ''}: that is the count.${W.canShrink && count !== 0 ? ' The loop can shrink to a point, so a pit is inside the loop.' : ''}`;
+          : `The path goes ${count === 0 ? '0 times' : Math.abs(count) === 1 ? 'once' : `${Math.abs(count)} times`} round (0, 0)${count < 0 ? ', clockwise' : ''}: that is the count.${W.canShrink && count !== 0 ? (W.jumpInside ? ' The pin is inside the loop, where every direction meets: no pit is needed.' : ' The loop can shrink to a point, so a pit is inside the loop.') : ''}`;
     const S: Series = {
       span,
       tAxis: {
@@ -260,7 +262,7 @@ function LoopLength() {
       maths={{ id: 'loop-length', render: () => <LoopFacts which="length" n={W.path.length} isLoop={W.isLoop} /> }}>
       <Plot height={H} {...S.tAxis} yDomain={[0, S.ltop]} yTicks={valueTicks(0, S.ltop, 4)} yTick={fmtTick}
         yName="length of the pair" ariaLabel="Length of the stored pair along the loop"
-        legend={[{ kind: 'line', ink: 'aqua', label: 'length' }, toCome, ...(W.pits.length ? [{ kind: 'marker' as const, ink: 'bad' as const, label: 'pit' }] : []), { kind: 'pick', ink: 'axis', label: 'marker on the shape' }]}
+        legend={[{ kind: 'line', ink: 'aqua', label: 'length' }, toCome, ...(W.pits.length ? [{ kind: 'marker' as const, ink: 'bad' as const, label: 'pit' }] : []), { kind: 'pick', ink: 'axis', label: `${DOT_WORD.travelling} on the shape` }]}
         legendUnder onHoverAt={(x) => { if (x !== null) setLoopT(x / S.span); }}
         tip={(x) => { const i = iAt(W, x / S.span); return { at: { x: W.f[i]! * S.span, y: W.lens[i]! }, rows: [...whereRows(W, i), { name: 'length', value: fmtNum(W.lens[i]!), ink: 'aqua' }] }; }}
         pickedTip={{ at: { x: T, y: W.lens[iNow]! }, rows: [whereRows(W, iNow)[0]!, { name: 'length', value: fmtNum(W.lens[iNow]!), ink: 'aqua' }] }}
@@ -311,7 +313,7 @@ function LoopDirection() {
       maths={{ id: 'loop-direction', render: () => <LoopCountMaths W={W} /> }}>
       <Plot height={H} {...S.tAxis} margin={{ l: 56 }} yDomain={[S.ax.lo, S.ax.hi]} yTicks={S.ax.ticks} yTick={fmtClimb}
         yName="direction, degrees" ariaLabel="Direction of the stored pair along the loop, unwrapped"
-        legend={[{ kind: 'line', ink: 'aqua', label: 'direction, unwrapped' }, { kind: 'dashed', ink: 'faint', label: 'direction 0° to 360°' }, toCome, { kind: 'pick', ink: 'axis', label: 'marker on the shape' }]}
+        legend={[{ kind: 'line', ink: 'aqua', label: 'direction, unwrapped' }, { kind: 'dashed', ink: 'faint', label: 'direction 0° to 360°' }, toCome, { kind: 'pick', ink: 'axis', label: `${DOT_WORD.travelling} on the shape` }]}
         legendUnder onHoverAt={(x) => { if (x !== null) setLoopT(x / S.span); }}
         tip={(x) => {
           const i = iAt(W, x / S.span), u = W.unwrapped[i] ?? null;
@@ -353,7 +355,7 @@ const LoopFacts = memo(function LoopFacts({ which, n, isLoop }: { which: 'length
     : which === 'paper'
       ? [
         ['Plotted', `y against x, the stored pair at each of the ${fmtNum(n)} points of the walk, joined in order: the scope’s two traces plotted against each other.`],
-        ['Steps', `the part covered so far grows in steps of 1/90 ${where} and the marker in steps of 1/180 (the graph paper redraws at most that often).`],
+        ['Steps', `the part covered so far grows in steps of 1/90 ${where} and ${DOT_NAME.travelling} in steps of 1/180 (the graph paper redraws at most that often).`],
         ['Scale', 'fits the longest pair with 15% to spare.'],
       ]
       : [
@@ -414,7 +416,7 @@ function LoopPaper() {
   const pts = useMemo(() => {
     const out: GPPoint[] = [
       { id: 'origin', at: { x: 0, y: 0 }, colour: 'bad', shape: 'cross', label: '(0, 0)' },
-      { id: 'now', at: now, colour: 'ink', label: `stored pair at the marker ${fmtPair(now)}` },
+      { id: 'now', at: now, colour: 'ink', label: `stored pair at ${DOT_NAME.travelling} ${fmtPair(now)}` },
     ];
     if (!W.isLoop) out.push({ id: 'start', at: W.pairs[0]!, colour: 'dim', shape: 'ring', label: 'start' });
     return out;

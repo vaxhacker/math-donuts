@@ -14,6 +14,7 @@ import { MathsNotes } from '../app/panelMaths';
 import { bandPath, tooFine, wavePath, TOO_FINE } from './trace';
 import { fmtNum, type Pair } from '../core';
 import { useStore } from '../store';
+import { DOT_NAME, DOT_WORD } from '../inspect/dots';
 import { Stepper } from '../ui/Stepper';
 import { INK, KeyRow, Tip, useWidth, usePointerBox } from './chart';
 import { Card, pairRows } from './common';
@@ -140,7 +141,7 @@ export function Scope(props: { pairs: Pair[]; isLoop: boolean; st: ScopeState; c
   const markX = hover ? hover.px : sweepX;
 
   return (
-    <Card id="loop-scope" title={`Scope: x and y of the stored pair as the marker goes ${isLoop ? 'round the loop' : 'along the path'}`}
+    <Card id="loop-scope" title={`Scope: x and y of the stored pair as ${DOT_NAME.travelling} goes ${isLoop ? 'round the loop' : 'along the path'}`}
       sub={`across: ${isLoop ? `${fmtNum(hdiv, 1)}° of the loop` : `${fmtNum(hdiv, 2)} of the path`} per division · up: ${fmtNum(vdiv)} per division`}
       maths={{ id: 'loop-scope', render: () => <ScopeMaths vdiv={vdiv} n={pairs.length} isLoop={isLoop} note={props.note ?? null} /> }}
     >
@@ -168,7 +169,7 @@ export function Scope(props: { pairs: Pair[]; isLoop: boolean; st: ScopeState; c
         ...(ch.x ? [{ kind: 'line' as const, ink: 'x' as const, label: 'channel 1: x' }] : []),
         ...(ch.y ? [{ kind: 'line' as const, ink: 'y' as const, label: 'channel 2: y' }] : []),
         { kind: 'faint', ink: 'faint', label: isLoop ? 'still to come (the last time round)' : 'still to come (the last time along)' },
-        { kind: 'pick', ink: 'axis', label: 'marker on the shape' },
+        { kind: 'pick', ink: 'axis', label: `${DOT_WORD.travelling} on the shape` },
       ]} />
     </Card>
   );
