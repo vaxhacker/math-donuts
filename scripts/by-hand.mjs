@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* A preset has no powers of its own (SPEC.md section 57.4). On the built page, for each of four
    presets: load it from the menu and read what the page shows (every row's number, amount and
-   "starts at"; the shape, paint, relief, its size, the two toggles and the white dot); then
+   "starts at"; the shape, paint, relief, its size, the two toggles, the white dot, and on a spread
+   the pin as the spread's line in the list's slot writes it); then
    on a fresh page rebuild it with the real controls only (the shape, All out, the type box, the row's
    boxes, the tool strip, the Position panel's boxes) from those texts. The rows must read the same, the
    settings must be the same, and a still of the 3D figure (its labels hidden) must differ from the
@@ -88,6 +89,39 @@ const read = (page) => page.evaluate(() => {
   };
 });
 
+/** The pin, as the page says it: on a spread round the pin, the spread's own line in the list's slot
+ *  (pointed at its button) writes its formula with the pin's numbers in; null on Stripes. */
+async function pinOf(page) {
+  const spread = await page.evaluate(() => document.querySelector('.tray-list')?.getAttribute('data-spread'));
+  if (!spread || spread === 'stripes') return null;
+  await page.locator(`.strip-group[aria-label="SPREAD"] button[data-slot="spread:${spread}"]`).hover();
+  await page.waitForTimeout(200);
+  const t = await page.evaluate(() => [...document.querySelectorAll('.pslot')].map((e) => e.getAttribute('title') ?? '').find((s) => s.includes('angle = n ×')) ?? '');
+  await page.mouse.move(2, 2);
+  return t;
+}
+
+/** Put the pin where the white dot is, as a hand does: a double-click on the dot (its first press
+ *  takes the dot to the pressed place, a fraction of a pixel off; the pin goes exactly there), then
+ *  the dot typed back to its own place in the Position panel. */
+async function pinAtDot(page, dot) {
+  const at = await page.evaluate(() => {
+    const cv = document.querySelector('.stagebox canvas');
+    const r = cv.getBoundingClientRect();
+    const d = (cv.dataset.dots || '').split('|')[1] || '-';
+    if (d === '-') return null;
+    const [x, y] = d.split(' ').map(Number);
+    return { x: r.left + x, y: r.top + y };
+  });
+  if (!at) throw new Error('the white dot is not on the figure: the pin cannot be put there');
+  await page.mouse.dblclick(at.x, at.y);
+  await page.waitForTimeout(300);
+  for (const d of dot) {
+    const [label, value] = d.split(' = ');
+    await put(page.locator(`input.coord-field[aria-label="${label}"]`), value.replace('°', ''));
+  }
+}
+
 /** A still of the 3D figure with its labels, and one of the drawing alone (labels hidden). */
 const figure = async (page) => {
   await settle(page);
@@ -133,7 +167,8 @@ async function rebuild(page, want) {
   const shapeWas = (await read(page)).shape;
   const shape =page.locator('[role="radiogroup"][aria-label="Shape"] [role="radio"]').filter({ hasText: new RegExp('^' + want.shape + '$') }).first();
   await shape.click();
-  // the white dot, typed in the Position panel (in Rings it is the rings' centre)
+  // the white dot, typed in the Position panel (on a spread it only reads the pattern: the pin, the
+  // pattern's centre, is put after the spread, below)
   const dotNow = (await read(page)).dot;
   for (const d of want.dot) {
     // (a box that already reads the scene's value is left alone)
@@ -148,6 +183,9 @@ async function rebuild(page, want) {
   const box = (i, w) => rows.nth(i).locator(`input[aria-label^="${w}"]`);
   // Spread (SPEC 58, 62.4): in the tool strip
   if ((await read(page)).spread !== want.spread) await page.locator(`.strip-group[aria-label="SPREAD"] button[data-slot="spread:${want.spread}"]`).click();
+  // the pin: a scene with a spread puts it where its white dot is (moving the dot does not move it;
+  // a change of shape put it at the shape's start)
+  if (want.spread !== 'stripes') await pinAtDot(page, want.dot);
   // each row: add its number (a number is in a list once, so typing it always makes a new row), then
   // give that row its amount and its start
   for (const r of want.rows) {
@@ -184,13 +222,14 @@ for (const name of NAMES) {
   const shown = await loadPreset(a.page, name);
   const shotA = await figure(a.page);
   const want = await read(a.page);
+  want.pin = await pinOf(a.page);
   const b = await fresh();
   await loadPreset(b.page, name);
   const shotB = await figure(b.page);
   await b.page.close();
   const c = await fresh();
   let got = null, why = '';
-  try { await rebuild(c.page, want); got = await read(c.page); } catch (e) { why = String(e.message ?? e); }
+  try { await rebuild(c.page, want); got = await read(c.page); got.pin = await pinOf(c.page); } catch (e) { why = String(e.message ?? e); }
   const shotC = got ? await figure(c.page) : null;
   if (KEEP) {
     const f = name.replace(/\W+/g, '-').toLowerCase();
@@ -210,7 +249,7 @@ for (const name of NAMES) {
   if (why) console.log(`    ${why}`);
   if (got && !same) {
     want.rows.forEach((r, i) => { if (JSON.stringify(r) !== JSON.stringify(got.rows[i])) console.log(`    row ${i}: wanted ${JSON.stringify(r)}, got ${JSON.stringify(got.rows[i])}`); });
-    for (const k of ['shape', 'spread', 'paint', 'four', 'relief', 'contours', 'size', 'dot']) if (JSON.stringify(want[k]) !== JSON.stringify(got[k])) console.log(`    ${k}: wanted ${JSON.stringify(want[k])}, got ${JSON.stringify(got[k])}`);
+    for (const k of ['shape', 'spread', 'paint', 'four', 'relief', 'contours', 'size', 'dot', 'pin']) if (JSON.stringify(want[k]) !== JSON.stringify(got[k])) console.log(`    ${k}: wanted ${JSON.stringify(want[k])}, got ${JSON.stringify(got[k])}`);
   }
   for (const e of [...a.errors, ...c.errors]) console.log(`    page error: ${e}`);
   await a.page.close();

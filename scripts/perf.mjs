@@ -138,6 +138,18 @@ const SCENARIOS = {
     if ((await positionText(page)) === before) throw new Error('the drag did not move the position (the dot was missed)');
     if ((await cameraView(page)) !== cam0) throw new Error('the shape turned while the dot was dragged');
   },
+  /** Double-click the shape again and again, at places round the white dot: each moves the pin, the
+   *  centre of a spread round it, so the spread is worked out again for the whole mesh each time. */
+  pin: async (page) => {
+    const d = await dotAt(page);
+    const cam0 = await cameraView(page);
+    for (let k = 0; k < 24; k++) {
+      const f = k / 24;
+      await page.mouse.dblclick(d.x + 120 * Math.sin(f * 6.28), d.y + 40 + 50 * Math.sin(f * 12.56));
+      await sleep(page, 80);
+    }
+    if ((await cameraView(page)) !== cam0) throw new Error('a double-click missed the shape (the view was reset)');
+  },
   /** The marker walking round a loop by itself. */
   walk: async (page) => { await sleep(page, 3000); },
   /** Drop a number in (the surface eases to its new form). */
@@ -188,9 +200,11 @@ const BEFORE = {
     await sleep(page, 400);
   },
   /** The opening list's trace round the hole does not depend on the angle round the tube, so the
-   *  drag above only changes the label. The scene Bullseye (8 in Rings round the white dot, on the
-   *  donut) does: dragging the dot moves the rings and changes the trace being heard on every move.
-   *  Measure it silent and playing. (It was the list preset "A spiral", mothballed 2026-12-01.) */
+   *  drag above only changes the label. In the scene Bullseye (8 in Rings round the pin, on the donut)
+   *  the dot reads rings that stay where they are (the pin is their centre, and the dot no longer
+   *  moves it): the trace being heard changes on every move. Measure it silent and playing. The cost
+   *  of working the rings out again is pin-rings (below). (It was the list preset "A spiral",
+   *  mothballed 2026-12-01.) */
   'dot-rings': async (page) => { await bullseye(page); },
   'dot-rings-hear': async (page) => { await bullseye(page); await BEFORE['dot-hear'](page); },
 };
@@ -811,14 +825,17 @@ for (const id of ['conoid', 'conoid3', 'horn']) {
   STORAGE[`dot-${id}`] = STORAGE.dot;
 }
 
-/* Rings (SPEC 58.6): dragging the white dot repaints the shape (the rings follow it), and Run on Shift,
-   with the opening list and with "1 to 12 equally": dot-rings, dot-rings-12, run-shift-rings, run-shift-rings-12.
-   The same for Cross, Fan and Swirl (SPEC 60.6): dot-cross, dot-cross-12, run-shift-cross, run-shift-cross-12, and so on. */
+/* Rings (SPEC 58.6): dragging the white dot over rings that stay put (the dot only reads them),
+   double-clicks that move the pin (the rings follow it: worked out again for the whole mesh each
+   time), and Run on Shift, with the opening list and with "1 to 12 equally": dot-rings, dot-rings-12,
+   pin-rings, pin-rings-12, run-shift-rings, run-shift-rings-12. The same for Cross, Fan and Swirl
+   (SPEC 60.6): dot-cross, pin-cross, run-shift-cross, and so on. */
 const toSpread = (s) => async (page) => { await page.locator(`.strip-group[aria-label="SPREAD"] button[data-slot="spread:${s}"]`).click(); await sleep(page, 600); };
 const TWELVE = /1 to 12 equally/;
-for (const sp of ['rings', 'cross', 'fan', 'swirl']) for (const [name, base, re] of [[`dot-${sp}`, 'dot', null], [`dot-${sp}-12`, 'dot', TWELVE], [`run-shift-${sp}`, 'run-shift', null], [`run-shift-${sp}-12`, 'run-shift', TWELVE]]) {
-  SCENARIOS[name] = base === 'dot' ? SCENARIOS.dot : runFor('shift');
-  if (base !== 'dot') { RUN_SCENES.add(name); INIT[name] = INIT['run-shift']; }
+for (const sp of ['rings', 'cross', 'fan', 'swirl']) for (const [name, base, re] of [[`dot-${sp}`, 'dot', null], [`dot-${sp}-12`, 'dot', TWELVE], [`pin-${sp}`, 'pin', null], [`pin-${sp}-12`, 'pin', TWELVE], [`run-shift-${sp}`, 'run-shift', null], [`run-shift-${sp}-12`, 'run-shift', TWELVE]]) {
+  SCENARIOS[name] = base === 'dot' ? SCENARIOS.dot : base === 'pin' ? SCENARIOS.pin : runFor('shift');
+  if (base === 'pin') STORAGE.pin = STORAGE.dot;
+  if (base === 'run-shift') { RUN_SCENES.add(name); INIT[name] = INIT['run-shift']; }
   STORAGE[name] = STORAGE[base];
   BEFORE[name] = async (page) => {
     if (re) await loadPreset(page, re);

@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { TYPED_MOST } from '../numbers/parse';
 
 /** − value + : the only way values are set (no sliders). With `field` the value is a box to type in
  *  (SPEC 57.2): press it or Tab to it, type, Enter or leaving it applies, Escape puts the old value
@@ -24,6 +25,8 @@ export function Stepper(props: {
 }
 
 function StepField({ label, text, commit }: { label: string; text: string; commit(typed: string): void }) {
+  // the draft exists only once something is typed: a box only focused shows the value as it is now
+  // (a run goes on turning it) and leaving it changes nothing
   const [draft, setDraft] = useState<string | null>(null);
   // the draft as typed, read by Enter and by leaving the box (a ref, so the two never apply it twice)
   const live = useRef<string | null>(null);
@@ -40,8 +43,9 @@ function StepField({ label, text, commit }: { label: string; text: string; commi
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
+      maxLength={TYPED_MOST}
       value={draft ?? text}
-      onFocus={(e) => { put(text); const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
+      onFocus={(e) => { const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
       onChange={(e) => put(e.target.value)}
       onBlur={apply}
       onKeyDown={(e) => {

@@ -98,6 +98,24 @@ export function oneLineStep(sx: ArrayLike<number>, sy: ArrayLike<number>, n: num
   for (let k = 0; k < n; k++) if (sx[k]! * rx + sy[k]! * ry < -1e-6 * big * big) return 0;
   return DIR_ONE_WAY;
 }
+/** onOneLine and oneLineStep in one go: the longest pair found once (by its length squared), then one
+ *  pass that checks every pair is on its line and which way each points. DIR_NO_WAY, DIR_ONE_WAY or 0
+ *  (two opposite ways) when there are no direction lines; null when the pairs point more ways than
+ *  that. The same tests, with the same tolerances, as the two apart. */
+export function directionKind(sx: ArrayLike<number>, sy: ArrayLike<number>, n: number): number | null {
+  let rx = 0, ry = 0, big2 = 0;
+  for (let k = 0; k < n; k++) { const x = sx[k]!, y = sy[k]!, l2 = x * x + y * y; if (l2 > big2) { big2 = l2; rx = x; ry = y; } }
+  if (big2 < 1e-18) return DIR_NO_WAY;
+  const off = 1e-6 * big2;
+  let opposite = false;
+  for (let k = 0; k < n; k++) {
+    const x = sx[k]!, y = sy[k]!;
+    if (Math.abs(x * ry - y * rx) > off) return null;
+    if (x * rx + y * ry < -off) opposite = true;
+  }
+  return opposite ? 0 : DIR_ONE_WAY;
+}
+
 /** Why there are no direction lines, for a "spacing" of 0 or below (oneLineStep). */
 export function noDirectionWords(step: number): string {
   if (step === DIR_NO_WAY) return 'every pair is (0, 0): no direction anywhere, no lines';
@@ -130,9 +148,10 @@ export function directionStep(sx: ArrayLike<number>, sy: ArrayLike<number>, nu: 
 
 /** Is the field the same everywhere, up to rounding? (Pattern 3 alone on the donut has length 1 at
  *  every position; float rounding would otherwise scatter thousands of tiny bogus lines.) Shared with
- *  the unrolled view. */
-export function isFlatField(min: number, max: number): boolean {
-  return !(max - min > 1e-6 * Math.max(1, Math.abs(min), Math.abs(max)));
+ *  the unrolled view. `slack`: how far each value may be off as it was worked out (a spread's table,
+ *  read between its samples: shape3d/grid.ts ringTable's err), allowed on top. */
+export function isFlatField(min: number, max: number, slack = 0): boolean {
+  return !(max - min > 1e-6 * Math.max(1, Math.abs(min), Math.abs(max)) + slack);
 }
 
 /** The levels every `step` from the lowest to the highest value in the field (none for a flat field). */

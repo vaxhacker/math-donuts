@@ -11,14 +11,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, onOneLine, oneLineStep, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread } from '../core';
+import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, directionKind, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread } from '../core';
 import { marksRGB, countPos, isStartEnd, type MarkSet } from '../core/marks';
-import { MESH_STEPS_PER_CYCLE } from '../core/limits';
 import { DOT_WORD } from '../inspect/dots';
 import { startEndLabels } from './lookup';
 import type { Paint, Relief, ReliefSize } from '../store';
 import { makeDepthPicture, rasterise, isHidden, gridAt, rayTriangle, type DepthPicture } from './depthgrid';
-import { GRID, meshSize, sumPatterns, makeScratch, contourCrossings, bandNormals, sumRings, makeRingScratch, type SumScratch, type RingScratch } from './grid';
+import { GRID, meshSize, lighterMesh, sumPatterns, makeScratch, contourCrossings, bandNormals, sumRings, makeRingScratch, type SumScratch, type RingScratch } from './grid';
 import { paintInto, wheelBytes, WHEEL_STEPS, PAIR_PAINT_GLSL } from './paint';
 import { lastOnWay } from './edge';
 import { Overlay } from './overlay';
@@ -89,6 +88,8 @@ export interface Marks {
   probe2: UVPos | null;
   /** The path walked by the protractor, or null. */
   path: UVPos[] | null;
+  /** The exact place on that path at t (0 … 1), not brought back into range (core MeasurePath.routeAt). */
+  routeAt?: ((t: number) => UVPos) | null;
   /** Direction turned so far at each point of `path`; a marker walks along it. */
   walk: number[] | null;
   /** Where the marker is held (0 … 1), or null to let it walk by itself. */
@@ -319,7 +320,7 @@ const scaleText = (w: number, unit: '°' | '') => (unit === '°' ? `${Math.round
 
 /* ---------- labels ---------- */
 
-type Align = 'center' | 'left' | 'right' | 'above' | 'tip';
+type Align = 'center' | 'left' | 'right' | 'above' | 'below' | 'tip';
 interface Label {
   el: HTMLDivElement;
   pos: THREE.Vector3;
@@ -856,7 +857,8 @@ export class ShapeEngine {
     }
     if (newShape || !prev) this.resetCamera(false);
     else if (prev.quad !== s.quad || resized) { this.refit(); this.picStale = true; } // keep the reader's view
-    const marksMove = newShape || resized || !prev || prev.labels !== s.labels || (surface && (s.relief !== 'none' || prev.relief !== 'none'));
+    // (the marks ride on the surface: laid again only when its places moved, not for a new paint)
+    const marksMove = newShape || resized || !prev || prev.labels !== s.labels || (surface && this.placesMoved);
     if (!prev || prev.labels !== s.labels) {
       this.layer.classList.toggle('labels-off', !s.labels);
       this.scaleGroup.visible = s.labels;
@@ -871,30 +873,28 @@ export class ShapeEngine {
     this.invalidate();
   }
 
-  /** The mesh for a state: meshSize (grid.ts), halved along its longer side until it has at most
-   *  LIGHT_CORNERS corners while the surface keeps changing (`light`). */
+  /** The mesh for a state: meshSize (grid.ts); while the surface keeps changing (`light`), its longer
+   *  side is halved, or brought down to the least size the fastest pattern allows, again and again
+   *  until it has at most LIGHT_CORNERS corners or neither side can come down. */
   private sizeFor(s: EngineState, band: boolean) {
     const z = meshSize(s.shapeId, s.terms, spreadOf(s));
     if (!this.light || band) return z;
-    let { NU, NV } = z;
-    // (never below the steps the fastest pattern needs along a side, MESH_STEPS_PER_CYCLE a time
-    // round: that side is then kept, and the mesh may stay above LIGHT_CORNERS)
-    const needU = Math.ceil(MESH_STEPS_PER_CYCLE * z.cyclesU), needV = Math.ceil(MESH_STEPS_PER_CYCLE * z.cyclesV);
-    while (NU * NV > LIGHT_CORNERS) {
-      const canU = NU % 2 === 0 && NU / 2 >= needU, canV = NV % 2 === 0 && NV / 2 >= needV;
-      if (canU && (NU >= NV || !canV)) NU /= 2;
-      else if (canV) NV /= 2;
-      else break;
-    }
-    return { ...z, NU, NV };
+    return lighterMesh(s.shapeId, z, LIGHT_CORNERS);
   }
 
+  /** The mesh that could not be made lighter (no reduced detail is tried again on it). */
+  private noLighter: object | null = null;
   private setLight(on: boolean) {
     if (this.light === on || !this.state) return;
+    if (on && this.sm && this.noLighter === this.sm) return;
     this.light = on;
-    // (a mesh that cannot be lighter, every side already at the steps it needs: nothing is rebuilt)
+    // (a mesh that cannot be lighter, every side already at the steps it needs: nothing is rebuilt,
+    // and reduced detail is not entered at all, so there is nothing to come back from)
     const z = this.sizeFor(this.state, false);
-    if (this.sm && z.NU === this.sm.NU && z.NV === this.sm.NV) return;
+    if (this.sm && z.NU === this.sm.NU && z.NV === this.sm.NV) {
+      if (on) { this.light = false; this.noLighter = this.sm; }
+      return;
+    }
     this.resizeNow = true;
     const t0 = performance.now();
     this.setState({ ...this.state });
@@ -1079,8 +1079,10 @@ export class ShapeEngine {
           if (e === 0 ? j0 !== 0 : j1 !== NV - 1) continue;
           for (let i = i0; i <= i1; i++) {
             const a = 2 * sm.count + (e * W + i) * 2, b = a + 2, c = a + 1, dd = a + 3; // this column's corners (first face, second), then the next column's
-            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, b, dd, h) && h.t < best) { best = h.t; bi = i + h.u + h.v; bj = e ? NV : 0; }
-            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, dd, c, h) && h.t < best) { best = h.t; bi = i + h.u; bj = e ? NV : 0; }
+            // the two triangles the rim is drawn with (buildShape: a b c and b d c, split along b–c):
+            // a relief rim is not flat, so another split would pick another place
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, a, b, c, h) && h.t < best) { best = h.t; bi = i + h.u; bj = e ? NV : 0; }
+            if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, b, dd, c, h) && h.t < best) { best = h.t; bi = i + 1 - h.v; bj = e ? NV : 0; }
           }
         }
       }
@@ -1461,8 +1463,16 @@ export class ShapeEngine {
     this.changeCost = performance.now() - t0;
   }
 
-  /** What the stored pairs in the mesh (sx, sy) were last worked out for. */
-  private pairsFor: { sm: object; terms: readonly Term[]; spread: Spread; cu: number; cv: number; rowsSame: boolean } | null = null;
+  /** What the stored pairs in the mesh (sx, sy) were last worked out for, and their largest values. */
+  private pairsFor: { sm: object; terms: readonly Term[]; spread: Spread; cu: number; cv: number; rowsSame: boolean; range: PaintRange | null } | null = null;
+  /** The pairs (a pairsFor object) and the relief the surface's places were last worked out from. */
+  private geomFor: { pairs: object; relief: string; size: number; fu: boolean; fv: boolean } | null = null;
+  /** The last update moved the surface's places (relief worked out again, or taken off). */
+  private placesMoved = false;
+  /** The pairs last sent to the graphics card (sm.pair). */
+  private pairSent: object | null = null;
+  /** What the contour lines were last built from. */
+  private contourFor: { pairs: object; q: string | null | undefined; gv: number } | null = null;
 
   private updateNow() {
     const sm = this.sm, s = this.state;
@@ -1482,8 +1492,9 @@ export class ShapeEngine {
     else {
       rowsSame = s.centre && spread !== 'stripes' ? (sumRings(sm.id, s.terms, sm.us, sm.vs, s.centre, sx, sy, sm.ring, spread), false)
         : sumPatterns(sm.id, s.terms, sm.us, sm.vs, sx, sy, sm.scratch);
-      this.pairsFor = { sm, terms: s.terms, spread, cu, cv, rowsSame };
+      this.pairsFor = { sm, terms: s.terms, spread, cu, cv, rowsSame, range: null };
     }
+    const pf = this.pairsFor!;
     const W1 = NU + 1;
     this.fieldRows = rowsSame ? 1 : NV + 1;
     // where the shape joins up and the pairs join up across it too (s.fails: they do not)
@@ -1493,20 +1504,28 @@ export class ShapeEngine {
     // is relief.ts's, the same functions the maths box writes out)
     const amt = s.relief === 'none' ? 0 : s.reliefSize * 0.11;
     const rel = s.relief === 'none' ? null : s.relief;
-    let maxAbsX = 0, maxAbsY = 0, maxLen = 0;
     let maxD = 0; // the most any point is pushed (for the bounding sphere below)
-    const nRange = rowsSame ? W1 : count;
-    // (the largest length from the largest length squared: one square root, not one a corner)
-    let maxLen2 = 0;
-    for (let k = 0; k < nRange; k++) {
-      const x = sx[k]!, y = sy[k]!;
-      const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, l2 = x * x + y * y;
-      if (ax > maxAbsX) maxAbsX = ax;
-      if (ay > maxAbsY) maxAbsY = ay;
-      if (l2 > maxLen2) maxLen2 = l2;
+    // (the largest values: worked out once for the pairs, kept with them)
+    if (!pf.range) {
+      let maxAbsX = 0, maxAbsY = 0, maxLen2 = 0;
+      const nRange = rowsSame ? W1 : count;
+      // (the largest length from the largest length squared: one square root, not one a corner)
+      for (let k = 0; k < nRange; k++) {
+        const x = sx[k]!, y = sy[k]!;
+        const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, l2 = x * x + y * y;
+        if (ax > maxAbsX) maxAbsX = ax;
+        if (ay > maxAbsY) maxAbsY = ay;
+        if (l2 > maxLen2) maxLen2 = l2;
+      }
+      pf.range = { maxAbsX, maxAbsY, maxLen: Math.sqrt(maxLen2) };
     }
-    maxLen = Math.sqrt(maxLen2);
-    if (sm.band && rel) {
+    const { maxAbsX, maxAbsY, maxLen } = pf.range;
+    // the places are worked out again only when the pairs or the relief changed: a change of paint, of
+    // the lines or of the four at once moves nothing
+    const G = this.geomFor;
+    const placesSame = !!G && G.pairs === pf && G.relief === s.relief && G.size === s.reliefSize && G.fu === s.fails.u && G.fv === s.fails.v;
+    this.geomFor = { pairs: pf, relief: s.relief, size: s.reliefSize, fu: s.fails.u, fv: s.fails.v };
+    if (placesSame) { /* the surface stays where it is */ } else if (sm.band && rel) {
       // The Möbius strip (SPEC 32): it has no up, so the surface is pushed out both ways by the same
       // amount, a band 2 × push thick. One push per position, used by both faces.
       const push = sm.push;
@@ -1537,7 +1556,7 @@ export class ShapeEngine {
           for (let c = 0; c < 3; c++) { pos[r + c] = pos[q + c]!; pos[r + 3 + c] = pos[off + q + c]!; }
         }
       }
-      bandNormals(pos, nrm, NU, NV, sm.shape.outward);
+      bandNormals(pos, nrm, NU, NV, sm.shape.outward, joinU);
     } else {
       const held = RELIEF_AXIS_HOLD[s.shapeId];
       const lim = RELIEF_LIMIT[s.shapeId];
@@ -1589,8 +1608,8 @@ export class ShapeEngine {
     }
     // With relief off the surface is the true shape: positions and normals are left alone (and not sent
     // to the graphics card again) unless relief was on before.
-    const moved = amt !== 0 || this.lastAmt !== 0;
-    if (amt === 0 && this.lastAmt !== 0) { pos.set(base); nrm.set(baseN); }
+    const moved = !placesSame && (amt !== 0 || this.lastAmt !== 0);
+    if (placesSame) { /* nothing moved */ } else if (amt === 0 && this.lastAmt !== 0) { pos.set(base); nrm.set(baseN); }
     else if (amt !== 0 && !sm.band) {
       // (across a seam the pairs do not join, the normals are one-sided: the two sides are apart)
       const join = { u: joinU, v: joinV };
@@ -1598,6 +1617,7 @@ export class ShapeEngine {
       else gridNormals(pos, nrm, NU, NV, sm.shape, true, join);
     }
     this.lastAmt = amt;
+    this.placesMoved = moved;
 
     // 3. paint, from the colour maps the colour bar shows
     const sc = { sX: Math.max(1, maxAbsX), sY: Math.max(1, maxAbsY), sL: Math.max(1, maxLen) };
@@ -1608,9 +1628,11 @@ export class ShapeEngine {
       // on the card: it is sent the pair itself (every row, so the card's smaller copies of the
       // picture average true numbers) and the scales
       // (every row is in sx and sy already: sumPatterns copies a row that every row shares itself)
+      // (sent again only when the pairs are new: a change of paint changes only what the card does
+      // with them; pairs worked out while Multiplicity showed no picture are sent on the way back)
       if (which.length) {
         sm.pair.scale.set(sc.sX, sc.sY, sc.sL);
-        sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true;
+        if (this.pairSent !== pf) { sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true; this.pairSent = pf; }
       }
     } else for (const q of which) {
       const data = texData[q]!;
@@ -1640,7 +1662,13 @@ export class ShapeEngine {
 
     this.buildLines(amt !== 0, moved);
     this.buildMarkLines(moved);
-    this.buildContours(sc);
+    // (the contour lines lie on the surface and read the pairs: built again only when either changed,
+    // or the lines asked for)
+    const C = this.contourFor;
+    if (!C || C.pairs !== pf || C.q !== s.contours || C.gv !== this.geomVersion) {
+      this.contourFor = { pairs: pf, q: s.contours, gv: this.geomVersion };
+      this.buildContours(sc);
+    }
     this.setNote(this.noteFor(s));
     this.placeShapeLabels();
     this.onRange?.({ maxAbsX, maxAbsY, maxLen });
@@ -2074,7 +2102,8 @@ export class ShapeEngine {
     if (q === 'direction') {
       // a standing wave (every pair on one line through (0, 0)) has only two directions: no lines
       // (and one direction, or none at all, has none either: each is said apart, core/contour.ts)
-      if (onOneLine(sx, sy, count)) { this.dirOneLine = true; this.onContours?.(oneLineStep(sx, sy, count)); return; }
+      const kind = directionKind(sx, sy, count);
+      if (kind !== null) { this.dirOneLine = true; this.onContours?.(kind); return; }
       const step = directionStep(sx, sy, NU, NV, CONTOUR_LINES);
       this.contourWide = step !== 30 ? { step, base: 30 } : null;
       this.onContours?.(step);
@@ -2095,7 +2124,10 @@ export class ShapeEngine {
         if (v < min) min = v;
         if (v > max) max = v;
       }
-      if (isFlatField(min, max)) { this.onContours?.(0); return; } // the same everywhere: no lines
+      // the same everywhere: no lines (on a spread round the pin the pairs are read from a table, each
+      // off by up to its err, so a length the same everywhere comes out a hair uneven)
+      const slack = spreadOf(s) !== 'stripes' && s.centre ? sm.ring.table.err : 0;
+      if (isFlatField(min, max, slack)) { this.onContours?.(0); return; }
       // With fast patterns the lines crowd: past CONTOUR_LINES lines across the busiest row or column the
       // spacing doubles (as contourStep does for a wide range), so no line is finer than the screen shows.
       let step = contourStep(min, max);
@@ -2577,12 +2609,14 @@ export class ShapeEngine {
     const L = this.markLabels;
     const P = this.walkPath, n = P.length;
     if (n < 2 || this.walkPts.length < 2) return;
-    // the exact place at t on the full path (its points are at t = i ÷ (n − 1), and it is straight
-    // between them in the coordinates), as the store's own position for t is; the turn likewise
+    // the exact place at t, from the path's own rule (core measureRoutePoint: continuous, so past 360°
+    // on the Möbius strip it is on the other face), as the store's own position for t is; only the turn
+    // so far is taken between the two samples either side (its points are at t = i ÷ (n − 1))
     const x = Math.max(0, Math.min(1, t)) * (n - 1), i = Math.min(n - 2, Math.floor(x)), f = x - i;
     const A = P[i]!, B = P[i + 1]!, C = this.walkCum;
+    const exact = this.markState?.routeAt?.(Math.max(0, Math.min(1, t)));
     const w = {
-      u: A.u + (B.u - A.u) * f, v: A.v + (B.v - A.v) * f,
+      u: exact ? exact.u : A.u + (B.u - A.u) * f, v: exact ? exact.v : A.v + (B.v - A.v) * f,
       cum: C ? (C[i] ?? 0) + ((C[i + 1] ?? 0) - (C[i] ?? 0)) * f : 0,
     };
     const p = this.surfaceAt(w.u, w.v, 0.012, this.tmp3, this.walkFace);
@@ -2631,13 +2665,14 @@ export class ShapeEngine {
     }
     const p = this.tmp.copy(L.pos).project(this.camera);
     const x = ((p.x + 1) / 2) * this.vw, y = ((1 - p.y) / 2) * this.vh;
-    // what the tip must not cover: the two dots and the path, in screen px
+    // what the tip must not cover: the two dots, the pin and its name, and the path, in screen px
     const avoid: number[] = [];
-    for (const d of [this.dot, this.dot2]) {
+    for (const d of [this.dot, this.dot2, this.pin]) {
       if (!d.visible) continue;
       const q = this.tmp2.copy(d.position).project(this.camera);
       avoid.push(((q.x + 1) / 2) * this.vw, ((1 - q.y) / 2) * this.vh);
     }
+    const dots = avoid.length / 2;
     const n = this.walkPts.length, step = Math.max(1, Math.floor(n / 40));
     for (let i = 0; i < n; i += step) {
       const q = this.tmp2.copy(this.walkPts[i]!.p).project(this.camera);
@@ -2651,9 +2686,11 @@ export class ShapeEngine {
       // never over the key printed on the figure
       const k = this.keepClear;
       let hits = k && x0 < k.x1 && x0 + w > k.x0 && y0 < k.y1 && y0 + h > k.y0 ? 1000 : 0;
+      const pb = this.pinBox;
+      if (pb && x0 < pb.x1 && x0 + w > pb.x0 && y0 < pb.y1 && y0 + h > pb.y0) hits += 50;
       for (let q = 0; q < avoid.length; q += 2) {
         const ax = avoid[q]!, ay = avoid[q + 1]!;
-        if (ax > x0 - 8 && ax < x0 + w + 8 && ay > y0 - 8 && ay < y0 + h + 8) hits += q < 4 ? 50 : 1;
+        if (ax > x0 - 8 && ax < x0 + w + 8 && ay > y0 - 8 && ay < y0 + h + 8) hits += q < 2 * dots ? 50 : 1;
       }
       if (hits < bestHits) { bestHits = hits; best = [x0, y0]; if (hits === 0) break; }
     }
@@ -2727,6 +2764,8 @@ export class ShapeEngine {
     e.preventDefault();
     const which: 'probe' | 'probe2' = near ?? (this.dot2.visible
       && this.screenDist(this.dot2, e.offsetX, e.offsetY) < this.screenDist(this.dot, e.offsetX, e.offsetY) ? 'probe2' : 'probe');
+    // (a double-click pins the place this press took, exactly: onDbl)
+    this.lastPress = { at, x: e.offsetX, y: e.offsetY, t: performance.now() };
     this.endDrag();
     try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     this.drag = { which, id: e.pointerId };
@@ -2962,12 +3001,19 @@ export class ShapeEngine {
     }
     // the view, the size or the surface moved under a pointer that stayed where it was: the cursor and
     // the hover tip are picked again there (at most every 100 ms while it keeps moving, and once it rests)
-    if (this.hoverAt && !this.drag && (this.picStale || this.picMat[32] !== this.geomVersion) && (!busy || now - this.hoverPickAt >= 100)) this.hoverPending = true;
+    // (the hover keeps its own record of the view and the surface it last read: the depth picture may be
+    // made again for the dots in between, which must not count as the hover having read it; while a
+    // pick waits on the 100 ms the loop stays awake, so the last one is never lost)
+    if (this.hoverAt && !this.drag && this.hoverViewChanged()) {
+      if (!busy || now - this.hoverPickAt >= 100) this.hoverPending = true;
+      else busy = true;
+    }
     if (this.hoverPending && !this.drag) {
       this.hoverPending = false;
       this.hoverPickAt = now;
       const h = this.hoverAt;
       const at = h ? this.pickLocal(h.x, h.y) : null;
+      this.noteHoverView();
       // (near a dot a press takes it, as on the shape: the same crosshair)
       const nearDot = !at && !!h && Math.min(this.screenDist(this.dot, h.x, h.y), this.dot2.visible ? this.screenDist(this.dot2, h.x, h.y) : Infinity) <= NEAR_DOT;
       this.renderer.domElement.style.cursor = !h ? '' : (at || nearDot) && !this.shiftDown ? 'crosshair' : 'grab';
@@ -3176,6 +3222,7 @@ export class ShapeEngine {
       if (l.align === 'left') x0 = x + 12;
       else if (l.align === 'right') x0 = x - w - 12;
       else if (l.align === 'above') y0 = y - h - 10;
+      else if (l.align === 'below') y0 = y + 10;
       else if (l.align === 'tip') { x0 = x + 12; y0 = y - h - 12; }
       // keep inside the axes (left of the colour bar)
       x0 = Math.max(4, Math.min(this.vw - COLOURBAR_W - w, x0));
@@ -3211,9 +3258,31 @@ export class ShapeEngine {
       if (show) taken.push(box);
     };
     const L = this.markLabels;
-    for (const l of [...this.seamLabels, L.tip, L.dot2, L.pin, ...this.readLabels, ...this.pitLabels.map((p) => p.l), ...this.shapeLabels, ...this.contourLabels]) place(l);
+    // The pin's name: above the pin, else below, left or right of it, the first of those clear of every
+    // label placed before it (the white dot's data tip starts where the pin is) and of the key; where
+    // none is clear it is not shown, rather than printed over another label.
+    const placePin = (l: Label) => {
+      l.align = 'above';
+      if (!l.shown || l.el.hidden || (l.optional && !labelsOn)) { place(l); this.pinBox = null; return; }
+      const k = this.keepClear;
+      const onKey = (b: Box) => !!k && b.x0 < k.x1 && b.x1 > k.x0 && b.y0 < k.y1 && b.y1 > k.y0;
+      const at = l.alt && l.nrm && l.nrm.x * cx + l.nrm.y * cy + l.nrm.z * cz < 0 ? l.alt : l.pos;
+      const clear = (['above', 'below', 'left', 'right'] as const).find((a) => { l.align = a; const b = measure(l, at).box; return !overlaps(b) && !onKey(b); });
+      l.align = clear ?? 'above';
+      const was = l.yields;
+      l.yields = clear === undefined;
+      place(l);
+      l.yields = was;
+      this.pinBox = l.el.style.visibility === 'visible' ? measure(l, at).box : null;
+    };
+    for (const l of [...this.seamLabels, L.tip, L.dot2]) place(l);
+    placePin(L.pin);
+    for (const l of [...this.readLabels, ...this.pitLabels.map((p) => p.l), ...this.shapeLabels, ...this.contourLabels]) place(l);
     for (const s of this.startLabs) placeStart(s);
   }
+  /** Where the pin's name was last put on screen (null when it is not shown): the walker's tip keeps
+   *  clear of it. */
+  private pinBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
 
   private resize() {
     const r = this.host.getBoundingClientRect(); // on resize only
@@ -3240,12 +3309,31 @@ export class ShapeEngine {
     const at = this.pickLocal(e.offsetX, e.offsetY);
     if (!at) { this.resetCamera(true); return; }
     if (e.shiftKey) return;
-    // the presses took a dot there (picked at the pointer's exact place; this event's place is
-    // rounded to a whole pixel): the pin goes exactly where that dot is, so the two coincide
-    const m = this.markState, x = e.offsetX, y = e.offsetY;
-    const near = (s: THREE.Sprite) => this.screenDist(s, x, y) <= 2;
-    this.onPin?.(m && near(this.dot) ? m.probe : m?.probe2 && near(this.dot2) ? m.probe2 : at);
+    // the second press took a place (picked at the pointer's exact place, and the dot it chose put
+    // there; this event's place may be rounded to a whole pixel): the pin goes to that very place, so
+    // it and the dot coincide. With no such press just before, the place under the pointer.
+    const P = this.lastPress, x = e.offsetX, y = e.offsetY;
+    const fresh = !!P && performance.now() - P.t < 1000 && Math.abs(P.x - x) <= 4 && Math.abs(P.y - y) <= 4;
+    this.onPin?.(fresh ? P!.at : at);
   };
+  /** The camera (its two matrices), the surface (geomVersion) and the size the hover last read. */
+  private hoverView = new Float64Array(35).fill(NaN);
+  private hoverViewNow(out: Float64Array) {
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const V = cam.matrixWorld.elements, P = cam.projectionMatrix.elements;
+    for (let q = 0; q < 16; q++) { out[q] = V[q]!; out[16 + q] = P[q]!; }
+    out[32] = this.geomVersion; out[33] = this.vw; out[34] = this.vh;
+  }
+  private hoverScratch = new Float64Array(35);
+  private hoverViewChanged(): boolean {
+    this.hoverViewNow(this.hoverScratch);
+    for (let q = 0; q < 35; q++) if (this.hoverScratch[q] !== this.hoverView[q]) return true;
+    return false;
+  }
+  private noteHoverView() { this.hoverViewNow(this.hoverView); }
+  /** The place the last press on the shape took, where and when (for the double-click). */
+  private lastPress: { at: UVPos; x: number; y: number; t: number } | null = null;
   private onContext = (e: Event) => { e.preventDefault(); };
   private onKeyShift = (e: KeyboardEvent) => {
     if (e.key !== 'Shift') return;

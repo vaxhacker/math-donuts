@@ -68,12 +68,10 @@ export function pressFor(id: string): void {
   t.act?.();
 }
 
-/** The white dot put at a place, as his own drag would put it. */
+/** The white dot put at a place, as his own drag would put it: the pin stays where it is (a step that
+ *  needs the pin somewhere says so in its scene). */
 export function putDot(p: Place): void {
-  const st = useStore.getState();
-  st.setProbe({ u: p.u, v: p.v });
-  // (on a spread the step's picture is centred where it puts the dot)
-  if (st.spread !== 'stripes') st.setPin({ u: p.u, v: p.v });
+  useStore.getState().setProbe({ u: p.u, v: p.v });
 }
 
 /** How close the white dot must come to a place: a few degrees, or the same share of a distance. */
@@ -93,7 +91,7 @@ export function dotIsAt(p: Place, dot: { u: number; v: number }, shapeId = useSt
  *  step whose white dot he is to bring somewhere, moving the dot is not a change by hand. */
 export function stepKey(step?: Step): unknown[] {
   const s = useStore.getState();
-  return [s.shapeId, s.terms, s.paint, s.relief, s.reliefSize, step?.reach ? 0 : s.probe, s.measure, s.loop, s.loopSize, s.paintAll, s.contours, s.labels, usePull.getState().k];
+  return [s.shapeId, s.terms, s.paint, s.relief, s.reliefSize, step?.reach ? 0 : s.probe, s.measure, s.loop, s.loopSize, s.paintAll, s.contours, s.labels, usePull.getState().k, s.spread, s.pin];
 }
 
 /* ---------------- bringing it into view (in the page only) ---------------- */

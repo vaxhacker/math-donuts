@@ -118,8 +118,9 @@ export function ReliefLegend({ relief, contours, step }: { relief: Relief; conto
             lines join positions with the same {contours}, {fmtNum(step ?? 0.25)} apart
           </div>
           )}
-          {/* the length = 1 line is only drawn when 1 is one of the levels (spacing 1 or less) */}
-          {(contours !== 'length' || !step || Math.abs(1 / step - Math.round(1 / step)) < 1e-9) && (
+          {/* the length = 1 line is only drawn when 1 is one of the levels (spacing 1 or less); with no
+              level lines at all (step 0) there is no heavier one either */}
+          {step !== 0 && (contours !== 'length' || !step || Math.abs(1 / step - Math.round(1 / step)) < 1e-9) && (
             <div className="legend-row">
               <span className="legend-swatch legend-swatch--heavy" aria-hidden="true" />heavier line: {contours === 'length' ? 'length = 1' : `${contours} = 0`}
             </div>

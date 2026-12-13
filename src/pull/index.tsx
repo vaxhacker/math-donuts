@@ -33,7 +33,7 @@ import { coordAt, coordGoing, coordPlain, coordTick } from '../views/words';
 import { Steps, type StepsData } from './Steps';
 import { Paper, type PaperData } from './Paper';
 import { usePlaneMaster } from '../plane/master';
-import { usePull, useCalmPosition, goOnceRound, takeOutNow, putAllBack, everyRows } from './state';
+import { usePull, useCalmPosition, goOnceRound, takeOutNow, putAllBack, shelfBack, everyRows } from './state';
 import {
   resultLine, resultText, blockWords, shelfWords, pulledName, whyTable, turnWords, directionWords, lineGoesRound, pairOrZero, deg,
   type WhyTable,
@@ -169,6 +169,8 @@ function PullBody() {
   const third = `the average over ${every ? 'every position' : `the ${N} position${N === 1 ? '' : 's'}`}`;
   const said = resultText(work.says);
   const blocked = work.block !== null ? blockWords(work.block, shape, axis, k) : null;
+  // (what putting the shelf back would give: refused, the shelf kept, where an amount would be too large)
+  const back = shelf.length ? shelfBack() : null;
   const submit = () => {
     const v = readTyped(typed);
     if (typeof v === 'string') { setTypedWhy(v); return; }
@@ -243,8 +245,8 @@ function PullBody() {
         </span>
         {/* kept in its place (unseen) until something is taken out */}
         <div className="pull-take-row pull-shelf-row" style={shelf.length ? undefined : { visibility: 'hidden' }} aria-hidden={shelf.length ? undefined : true}>
-          <span className="pull-shelf" title={shelf.length ? shelfWords(shape, shelf) : undefined}>taken out: <span className="num">{shelf.length ? shelfWords(shape, shelf) : 'nothing'}</span></span>
-          <button type="button" className="tbtn" disabled={!shelf.length} onClick={putAllBack}>Put them all back</button>
+          <span className="pull-shelf" title={shelf.length ? `${shelfWords(shape, shelf)}${back && !back.ok ? `. They cannot go back: ${back.why}` : ''}` : undefined}>taken out: <span className="num">{shelf.length ? shelfWords(shape, shelf) : 'nothing'}</span></span>
+          <button type="button" className="tbtn" disabled={!back || !back.ok} onClick={() => { putAllBack(); }}>Put them all back</button>
         </div>
       </div>
 

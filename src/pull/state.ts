@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { useEffect, useState } from 'react';
-import { SHAPES, newTermId, type Pair, type ShapeInfo, type Term } from '../core';
+import { SHAPES, newTermId, checkTerms, type Pair, type ShapeInfo, type Term } from '../core';
 import type { Axis } from '../core/analyse';
 import { lineRows, positionsFor, putBack, takeOut, type LineRows, type Pulled } from '../core/pull';
 import { useStore } from '../store';
@@ -75,13 +75,22 @@ export function takeOutNow(k: number): void {
   st.setTerms(left);
 }
 
-/** Put everything on the shelf back into the shape. */
-export function putAllBack(): void {
+/** What putting the shelf back would give, checked as an operation is (core/limits.ts checkTerms). */
+export function shelfBack(): { ok: true; terms: Term[] } | { ok: false; why: string } | null {
   const shelf = usePull.getState().shelf;
-  if (!shelf.length) return;
-  const st = useStore.getState();
-  st.setTerms(putBack(st.terms, shelf, newTermId));
+  if (!shelf.length) return null;
+  return checkTerms(putBack(useStore.getState().terms, shelf, newTermId));
+}
+
+/** Put everything on the shelf back into the shape; refused (the shelf kept as it is) where an amount
+ *  would pass the limit. Returns why it was refused, else null. */
+export function putAllBack(): string | null {
+  const back = shelfBack();
+  if (!back) return null;
+  if (!back.ok) return back.why;
+  useStore.getState().setTerms(back.terms);
   usePull.setState({ shelf: [] });
+  return null;
 }
 
 // Start over empties the shelf too (it puts the opening mix back).

@@ -282,7 +282,7 @@ const HINT = [
 /** A fact about the measure that is on, in the shape line's tip. */
 const MEASURE_TIP = {
   off: '',
-  loop: 'Round a loop: a count other than 0 needs a loop that cannot shrink to a position, or a pit inside the loop.',
+  loop: 'Round a loop: a count other than 0 needs a loop that cannot shrink to a position, a pit inside the loop, or a place inside where the pairs have no one value (the pin of Fan or Swirl).',
   between: 'Between two positions: for one pattern alone, moving only along the first coordinate, the rate is its whole number.',
 } as const;
 

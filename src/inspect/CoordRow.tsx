@@ -61,6 +61,10 @@ export function CoordRow(props: {
   const press = (dir: 1 | -1) => (e: RPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    // a draft typed in the field and not yet applied is dropped first: the step is what counts, and
+    // leaving the field afterwards puts nothing back
+    edited.current = false;
+    setText(null);
     const fine = e.shiftKey;
     // (with flips the store's own value comes back on the next render: the position may have changed
     // sides, so a value past 360° is not kept here)
@@ -114,7 +118,7 @@ export function CoordRow(props: {
           aria-label={name}
           inputMode="decimal"
           value={text ?? shown}
-          onFocus={(e) => { edited.current = false; setText(shown.replace('°', '')); const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
+          onFocus={(e) => { edited.current = false; setText(null); const el = e.target; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
           onChange={(e) => { edited.current = true; setText(e.target.value); }}
           onBlur={commit}
           onKeyDown={onKey}

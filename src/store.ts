@@ -13,7 +13,7 @@ import { OP_WORDS } from './core/ops';
 import { stripesShiftName } from './core/spreads';
 import { amountPlusOne } from './core/row';
 import { lengthOf } from './core/pair';
-import { AMOUNT_LIMIT, hundredth } from './core/limits';
+import { checkTerms, hundredth } from './core/limits';
 
 /** How the 3D figure paints the shape: by the stored pair (four ways), or by multiplicity: how many
  *  patterns store (1, 0) at each place (SPEC section 27). */
@@ -473,6 +473,8 @@ export const useStore = create<State>()((rawSet, get) => {
       const a = found.amount;
       const next = amountPlusOne(a);
       const delta = lengthOf(next) - lengthOf(a);
+      // already at its largest: only the flash says so; the list and Undo stay as they are
+      if (next === a) { set({ lastAdded: { id: found.id, n, seq: addSeq, at, delta: 0 } }); return; }
       set({
         terms: terms.map((t) => (t === found ? { ...t, amount: next } : t)),
         lastAdded: { id: found.id, n, seq: addSeq, at, delta },
@@ -503,9 +505,11 @@ export const useStore = create<State>()((rawSet, get) => {
   applyOp(id) {
     const op = OPS.find((o) => o.id === id);
     if (!op) return null;
-    const out = op.apply(get().terms);
-    // (an amount past AMOUNT_LIMIT, or one that is not a number at all, is refused: nothing changes)
-    if (out.some((t) => !(lengthOf(t.amount) <= AMOUNT_LIMIT))) return `an amount would pass ${fmtNum(AMOUNT_LIMIT)}: too large to draw.`;
+    // (a number past ±99, or an amount past AMOUNT_LIMIT, or one that is not a number at all, is
+    // refused: nothing changes; core/limits.ts checkTerms, the shelf's check too)
+    const checked = checkTerms(op.apply(get().terms));
+    if (!checked.ok) return checked.why;
+    const out = checked.terms;
     // Where the whole numbers change, the old patterns fade out and the new ones grow in (new ids);
     // where only the amounts change, the same terms glide to their new amounts.
     const movesN = id === 'times1' || id === 'divide1' || id === 'mirror';

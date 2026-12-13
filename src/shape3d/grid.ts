@@ -128,6 +128,30 @@ export function meshSize(id: ShapeId, terms: readonly Pick<Term, 'n' | 'm'>[], s
   return { NU, NV, cyclesU: cu, cyclesV: usesM ? cv : 0, shortU, shortV };
 }
 
+/** The mesh drawn while the surface keeps changing (the engine's reduced detail): the longer side
+ *  halved, or brought down to the least size the fastest pattern allows, again and again until the
+ *  mesh has at most `corners` corners or neither side can come down. Never below MESH_STEPS_PER_CYCLE
+ *  steps for each time the fastest pattern goes round along a side, and always a size the mesh lines
+ *  fall on: a multiple of 24 for an angle (a line every 15°), of 12 for a distance (every 1/12). A side
+ *  at its least size is kept, and the mesh may then stay above `corners`. */
+export function lighterMesh(id: ShapeId, z: MeshSize, corners: number): MeshSize {
+  const shape = SHAPES[id];
+  const unitOf = (c: { unit: string }) => (c.unit === '°' ? 24 : 12);
+  const uU = unitOf(shape.u), uV = unitOf(shape.v);
+  const least = (need: number, unit: number) => Math.max(unit, Math.ceil(need / unit) * unit);
+  let { NU, NV } = z;
+  const minU = Math.min(NU, least(MESH_STEPS_PER_CYCLE * z.cyclesU, uU));
+  const minV = Math.min(NV, least(MESH_STEPS_PER_CYCLE * z.cyclesV, uV));
+  const down = (N: number, min: number, unit: number) => Math.max(min, Math.ceil(N / 2 / unit) * unit);
+  while (NU * NV > corners) {
+    const canU = NU > minU, canV = NV > minV;
+    if (canU && (NU >= NV || !canV)) NU = down(NU, minU, uU);
+    else if (canV) NV = down(NV, minV, uV);
+    else break;
+  }
+  return { ...z, NU, NV };
+}
+
 /** How many level lines `step` apart cross the busiest row (along u) or column (along v) of a
  *  (nu + 1) × (nv + 1) field, from a sample of rows and columns. */
 export function contourCrossings(field: ArrayLike<number>, nu: number, nv: number, step: number): number {
@@ -218,8 +242,10 @@ export function secondFactor(id: ShapeId, n: number, m: number, vs: ArrayLike<nu
  *  column is the other face's second column on that row: the shading runs on across the join with no
  *  line, and two corners that meet there get the same normal. `outward` is the shape's: the first face's
  *  normal is outward × (along u) × (along v); the second face's points the other way. Only the two
- *  faces are written (anything after them in N, such as a rim, is left alone). */
-export function bandNormals(P: ArrayLike<number>, N: Float32Array, NU: number, NV: number, outward: 1 | -1): void {
+ *  faces are written (anything after them in N, such as a rim, is left alone). With `joins` false (the
+ *  pairs do not join up across the 0° line, so the band is open there) the end columns take one-sided
+ *  differences instead: the two sides are apart, and neither is shaded as if it went on into the other. */
+export function bandNormals(P: ArrayLike<number>, N: Float32Array, NU: number, NV: number, outward: 1 | -1, joins = true): void {
   const W = NU + 1, count = W * (NV + 1);
   for (let f = 0; f < 2; f++) {
     const off = f * count, g = (1 - f) * count;
@@ -227,8 +253,8 @@ export function bandNormals(P: ArrayLike<number>, N: Float32Array, NU: number, N
     for (let j = 0; j <= NV; j++) {
       const jp = Math.min(NV, j + 1), jm = Math.max(0, j - 1);
       for (let i = 0; i <= NU; i++) {
-        const ip = i < NU ? off + j * W + i + 1 : g + (NV - j) * W + 1;
-        const im = i > 0 ? off + j * W + i - 1 : g + (NV - j) * W + NU - 1;
+        const ip = i < NU ? off + j * W + i + 1 : joins ? g + (NV - j) * W + 1 : off + j * W + i;
+        const im = i > 0 ? off + j * W + i - 1 : joins ? g + (NV - j) * W + NU - 1 : off + j * W + i;
         const a = ip * 3, b = im * 3, c = (off + jp * W + i) * 3, d = (off + jm * W + i) * 3;
         const ux = P[a]! - P[b]!, uy = P[a + 1]! - P[b + 1]!, uz = P[a + 2]! - P[b + 2]!;
         const vx = P[c]! - P[d]!, vy = P[c + 1]! - P[d + 1]!, vz = P[c + 2]! - P[d + 2]!;
@@ -254,9 +280,11 @@ export interface SumScratch {
 }
 
 const FACTOR_CACHE = 512;
-/** A second factor below this (r^|n| near the disc's centre, (sin T)^|n| near the poles, for a large n)
- *  adds less than the surface's own number precision (it is stored as 32-bit floats): it is skipped. */
-const NEGLIGIBLE = 1e-8;
+/** A row's contribution whose largest size (the second factor, r^|n| near the disc's centre or
+ *  (sin T)^|n| near the poles, × the largest of its amounts × first factors) is below this is skipped:
+ *  a pair shorter than 1e-9 has no direction (core/pair.ts), so this cannot give one or take it away.
+ *  The amounts are counted in: 1 000 000 × r^10 is not small where r^10 is. */
+const NEGLIGIBLE = 1e-12;
 
 export function makeScratch(): SumScratch {
   return { id: null, W: -1, H: -1, first: new Map(), second: new Map(), groups: [] };
@@ -326,9 +354,12 @@ export function sumPatterns(
     const { Fx, Fy, g } = used[q]!;
     const gx = g.x, gy = g.y, real = g.real;
     const first = q === 0;
+    // the largest the amounts × first factors are along the row
+    let top = 0;
+    for (let i = 0; i < W; i++) { const s = Math.abs(Fx[i]!) + Math.abs(Fy[i]!); if (s > top) top = s; }
     for (let j = 0; j < Hn; j++) {
       const a = gx[j]!, b = gy[j]!, row = j * W;
-      if (real && Math.abs(a) < NEGLIGIBLE) {
+      if (real && Math.abs(a) * top < NEGLIGIBLE) {
         // r^97 or (sin T)^97 away from the rim or the equator: nothing this term adds there shows
         if (first) { sx.fill(0, row, row + W); sy.fill(0, row, row + W); }
         continue;
@@ -359,25 +390,31 @@ export function sumPatterns(
 /** The table's step for a fastest number n: n × step ≤ RING_STEP_TURN degrees. */
 const RING_STEP_TURN = 0.75;
 
-export interface RingTable { terms: readonly Pick<Term, 'n' | 'amount'>[] | null; lo: number; hi: number; step: number; x: Float64Array; y: Float64Array }
+/** `k0`: the first sample is at g = k0 × step (every sample sits on the lattice of whole multiples of
+ *  the step). `err`: the most a value read between two samples can be off, Σ |amount| × (1 − cos(n ×
+ *  step ÷ 2)) (a straight line between two points of a circle passes inside it by that much). */
+export interface RingTable { terms: readonly Pick<Term, 'n' | 'amount'>[] | null; lo: number; hi: number; step: number; k0: number; err: number; x: Float64Array; y: Float64Array }
 /** `d` holds g at every corner, and `field` says what it was worked out for (the shape, the grid's two
  *  arrays, the spread and the pin) with its least and most: kept while only the list changes (a run's
  *  every step), worked out again when one of those changes. */
 export interface RingField { id: ShapeId; us: ArrayLike<number>; vs: ArrayLike<number>; spread: DotSpread; cu: number; cv: number; lo: number; hi: number }
 export interface RingScratch { d: Float64Array; table: RingTable; field: RingField | null }
-export const makeRingScratch = (): RingScratch => ({ d: new Float64Array(0), table: { terms: null, lo: 0, hi: 0, step: 1, x: new Float64Array(0), y: new Float64Array(0) }, field: null });
+export const makeRingScratch = (): RingScratch => ({ d: new Float64Array(0), table: { terms: null, lo: 0, hi: 0, step: 1, k0: 0, err: 0, x: new Float64Array(0), y: new Float64Array(0) }, field: null });
 
-/** F(g) = Σ amount × cis(n × g) at g = lo, lo + step, lo + 2·step, … up to `hi`, into the table (kept
- *  when the list is the same array as last time and the table already reaches from lo to hi). Each
- *  row turns its amount by cis(n × step) a step, worked out afresh every 256 steps so no error builds
- *  up. On Rings lo is 0 and hi the largest d on the shape. */
+/** F(g) = Σ amount × cis(n × g) at every whole multiple of the step from lo (rounded down onto that
+ *  lattice) up to `hi`, into the table (kept when the list is the same array as last time and the
+ *  table already reaches from lo to hi). Each row turns its amount by cis(n × step) a step, worked out
+ *  afresh at every 256th multiple of the step (0 among them) so no error builds up. So g = 0 is always
+ *  a sample, worked out exactly, and a sample has the same value whatever range the table was made
+ *  for: the picture never depends on what was drawn before. On Rings lo is 0 and hi the largest d on
+ *  the shape. */
 export function ringTable(t: RingTable, terms: readonly Pick<Term, 'n' | 'amount'>[], hi: number, lo = 0): RingTable {
-  // (a table from 0 is only ever reused by a table from 0: Rings reads the same samples it always did)
-  if (t.terms === terms && t.lo <= lo && t.hi >= hi && (lo !== 0 || t.lo === 0)) return t;
-  let most = 0;
+  if (t.terms === terms && t.lo <= lo && t.hi >= hi) return t;
+  let most = 0, err = 0;
   for (const r of terms) if (r.amount.x !== 0 || r.amount.y !== 0) most = Math.max(most, Math.abs(r.n));
   const step = most > 0 ? Math.min(0.5, RING_STEP_TURN / most) : 1;
-  const len = Math.ceil((hi - lo) / step) + 2;
+  const k0 = Math.floor(lo / step);
+  const len = Math.max(2, Math.ceil(hi / step) - k0 + 2);
   if (t.x.length !== len) { t.x = new Float64Array(len); t.y = new Float64Array(len); }
   const X = t.x, Y = t.y;
   X.fill(0, 0, len); Y.fill(0, 0, len);
@@ -385,25 +422,24 @@ export function ringTable(t: RingTable, terms: readonly Pick<Term, 'n' | 'amount
   for (const r of terms) {
     const ax = r.amount.x, ay = r.amount.y;
     if (ax === 0 && ay === 0) continue;
+    err += Math.hypot(ax, ay) * (1 - Math.cos((Math.abs(r.n) * step * R) / 2));
     const cx = Math.cos(r.n * step * R), cy = Math.sin(r.n * step * R);
     let zx = ax, zy = ay;
-    if (lo !== 0) {
-      const c = Math.cos(r.n * lo * R), s = Math.sin(r.n * lo * R);
-      zx = ax * c - ay * s; zy = ax * s + ay * c;
-    }
-    for (let k = 0; k < len; k++) {
-      if ((k & 255) === 0 && k) {
-        // (on Rings, lo = 0, the same products in the same order as before Cross came)
-        const at = lo === 0 ? r.n * k * step * R : r.n * (lo + k * step) * R;
+    // from the 256th multiple at or below the first sample (on Rings, k0 = 0: the same products in
+    // the same order as before)
+    const kStart = k0 - (((k0 % 256) + 256) % 256), kEnd = k0 + len;
+    for (let K = kStart; K < kEnd; K++) {
+      if ((K & 255) === 0) {
+        const at = r.n * K * step * R;
         const c = Math.cos(at), s = Math.sin(at);
         zx = ax * c - ay * s; zy = ax * s + ay * c;
       }
-      X[k] = X[k]! + zx; Y[k] = Y[k]! + zy;
+      if (K >= k0) { const k = K - k0; X[k] = X[k]! + zx; Y[k] = Y[k]! + zy; }
       const nx = zx * cx - zy * cy;
       zy = zx * cy + zy * cx; zx = nx;
     }
   }
-  t.terms = terms; t.step = step; t.lo = lo; t.hi = lo + (len - 2) * step;
+  t.terms = terms; t.step = step; t.k0 = k0; t.err = err; t.lo = k0 * step; t.hi = (k0 + len - 2) * step;
   return t;
 }
 
@@ -438,13 +474,14 @@ export function sumRings(
       t = ringTable(T, terms, Math.min(all.hi, got.hi + pad), Math.max(all.lo, got.lo - pad));
     }
   }
-  const X = t.x, Y = t.y, inv = 1 / t.step, last = X.length - 2, lo = t.lo;
+  // (the place in the table counted from g = 0, so g = 0 lands on its sample exactly)
+  const X = t.x, Y = t.y, inv = 1 / t.step, last = X.length - 2, k0 = t.k0;
   for (let k = 0; k < count; k++) {
-    const f = (d[k]! - lo) * inv;
-    let i = Math.floor(f);
-    if (i < 0) i = 0;
-    if (i > last) i = last;
-    const w = f - i;
+    // (the share between two samples is worked out on the lattice itself, the same whatever k0 is)
+    const F = d[k]! * inv, I = Math.floor(F);
+    let i = I - k0, w = F - I;
+    if (i < 0) { w = F - k0; i = 0; }
+    if (i > last) { w = F - k0 - last; i = last; }
     sx[k] = X[i]! + (X[i + 1]! - X[i]!) * w;
     sy[k] = Y[i]! + (Y[i + 1]! - Y[i]!) * w;
   }

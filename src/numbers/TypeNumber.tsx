@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { SHAPES } from '../core';
 import { useStore } from '../store';
 import { useSlots } from '../app/pointSlot';
-import { parseWhole } from './parse';
+import { parseWhole, TYPED_MOST } from './parse';
 
 /** Why the last typed number was refused, for the Numbers panel's slot. */
 export const useTypeWhy = create<{ why: string | null }>()(() => ({ why: null }));
@@ -42,7 +42,7 @@ export function TypeNumber() {
       <label className="type-num-l" htmlFor="type-num-box">or type</label>
       <input
         id="type-num-box" ref={box} className="type-num-box num" inputMode={halves || any ? 'decimal' : 'numeric'} autoComplete="off" spellCheck={false}
-        size={4} value={text} aria-invalid={why ? true : undefined} aria-label={label} placeholder={halves ? '±99, ½' : '−99…99'} title={label}
+        size={4} maxLength={TYPED_MOST} value={text} aria-invalid={why ? true : undefined} aria-label={label} placeholder={halves ? '±99, ½' : '−99…99'} title={label}
         onChange={(e) => { setText(e.target.value); if (useTypeWhy.getState().why) useTypeWhy.setState({ why: null }); }}
       />
       <button type="submit" className="tbtn">Add</button>

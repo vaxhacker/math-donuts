@@ -178,8 +178,8 @@ function Off() {
 }
 
 /* The adjustments both tools make, as short rows for the maths box. */
-const SPLIT: [string, string] = ['big steps', 'a step whose change of direction is over 45° is split in two (the pair worked out half-way), again (at most 30 times) until every piece is 45° or less'];
-const SEAM: [string, string] = ['seam check', 'where the path crosses the 0° line of a coordinate that wraps, the pairs either side must agree to within 0.000001, else the turn means nothing'];
+const SPLIT: [string, string] = ['big steps', 'on Stripes a step whose change of direction is over 45° is split in two (the pair worked out half-way), again (at most 30 times) until every piece is 45° or less; on any other spread a step is split (at most 50 times) until the pair cannot reach (0, 0) on it: Σ |amount| × |n| × the change of g in radians stays under the shorter length at its ends; else no turn'];
+const SEAM: [string, string] = ['seam check', 'where the path crosses the 0° line of a coordinate that wraps, the pairs either side must agree to within 0.000001, else the turn means nothing; past the line every pair is read where it is stored, back in range; on any other spread than Stripes, wherever g jumps (a step halved up to 52 times where g changes most) the pairs either side must agree to within 0.000001 × the largest length'];
 const PIT: [string, string] = ['pit check', 'every dip in the length between two steps is narrowed down (a three-way search, 50 times); a length under 0.00001 × the largest on the path counts as (0, 0): no direction there, so no turn or count'];
 const ONE_WALK: [string, string] = ['one walk', 'the Measure panel, the shape and the loop figures walk the very same path, steps and pit rule'];
 const ROUND: [string, string] = ['rounding', '1 decimal of a degree'];
@@ -242,7 +242,7 @@ function MeasureMathsNow() {
             : `${steps} equal steps, ${loop === 'circle' ? 'a small circle round the white dot' : `once ${loop === 'u' ? shape.u.plain : shape.v.plain}`}`],
           ...(twice && Math.abs(from.v - 0.5) < 1e-9 ? [['middle line', 'on the middle line the loop meets itself after once round; it goes twice round here too, for one rule'] as [string, string]] : []),
           stepsRow(steps), SHORT, SPLIT, PIT, SEAM,
-          ['pit inside', 'a loop that can shrink to a position: a count other than 0 means a pit is inside it (pits inside can cancel)'],
+          ['pit inside', 'a loop that can shrink to a position, with pairs that have one value everywhere inside it: a count other than 0 means a pit is inside it (pits inside can cancel); round the pin of Fan or Swirl, where every direction meets, no pit is needed'],
           ...(loop === 'circle' ? [['circle size', '0.1 to 0.6 in steps of 0.1'] as [string, string]] : []),
           ONE_WALK, ROUND,
         ]} />
@@ -319,7 +319,7 @@ function Loop({ shape, loop, loopSize, walk, probe, steps }: { shape: ShapeInfo;
   // (round the pin the pairs may jump where no red seam is drawn: where dir passes 0°)
   else if (walk.noJoin) verdict = stripes ? 'the pairs do not join up along the red seam: no count' : 'the pairs jump on the way round: no count';
   // (Fan and Swirl: round the pin the pairs have no one value, so a count says nothing of pits)
-  else if (shrink && walk.jumpInside) verdict = 'the pin is inside, where every direction meets: no pit is needed';
+  else if (shrink && walk.jumpInside) verdict = walk.pinInside ? 'the pin is inside, where every direction meets: no pit is needed' : 'a place where every direction meets is inside: no pit is needed';
   else if (shrink && count !== 0) verdict = 'a pit is inside this loop';
   else if (shrink) verdict = 'no pit inside this loop (or the pits inside cancel)';
   else verdict = count !== 0 ? 'this loop cannot shrink to a position' : 'this loop cannot shrink, but here the turning cancels out';

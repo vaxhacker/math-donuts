@@ -1,12 +1,12 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures, joinKey,
+  SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, isPlainAmount, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures, joinKey,
   roundFlips, type Pair, type Term,
 } from '../core';
 import { contourQuantity } from '../core/analyse';
 import { markKey, markSet, type MarkSet } from '../core/marks';
-import { useStore, runFrame, runEnd, runSurfaceBeat } from '../store';
+import { useStore, useSpreadKey, runFrame, runEnd, runSurfaceBeat } from '../store';
 import { ShapeEngine, QUAD_PAINTS, type PaintRange, type TipRow3 } from './engine';
 import { ColourBar, ReliefLegend, MarksBar, MarksLegend } from './Key';
 import { lookupRows } from './lookup';
@@ -59,9 +59,11 @@ export function ShapeView() {
   // and keeps which numbers are in, SPEC 54; else at every step, core/sum.ts joinKey)
   const running = useStore((s) => s.run !== null);
   const failKey = joinKey(shape, terms, running);
-  // (on Rings every number joins up: d is one number at each place, SPEC 58.1)
+  // (on Rings every number joins up: d is one number at each place, SPEC 58.1; on Fan and Swirl the
+  // seam depends on where the pin is, so the pin is among what the answer is kept by)
   const spread = useStore((s) => s.spread);
-  const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spread]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spreadKey = useSpreadKey();
+  const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spreadKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Paint "multiplicity": the places where patterns store (1, 0), from the list as it is (not the eased
   // one), the same object while the set of patterns is the same (amounts do not move the lines).
   const multi = paint === 'multiplicity';
@@ -129,6 +131,7 @@ export function ShapeView() {
       tipFor,
       probe2: m.kind === 'between' ? probe2 : null,
       path: m.path,
+      routeAt: m.route ? m.route.routeAt : null,
       walk: m.walk ? m.walk.cum : null,
       holdT,
       pingPong: m.kind === 'between',
@@ -281,7 +284,11 @@ export function ShapeView() {
     }
     const term = useStore.getState().terms.find((t) => t.id === lastAdded.id);
     const name = patternName(shape, { n: lastAdded.n, m: term?.m ?? 0 });
-    const text = lastAdded.delta > 0 ? `+${fmtNum(lastAdded.delta)} × ${name}` : `${name} is already at ${term ? amountName(term.amount) : 'its largest'}`;
+    // (a plain amount grew by the pair (delta, 0); one with a phase grew in length along its phase,
+    // so its new amount is said instead)
+    const text = lastAdded.delta > 0
+      ? (term && !isPlainAmount(term.amount) ? `${name}: ${amountName(term.amount)}` : `+${fmtNum(lastAdded.delta)} × ${name}`)
+      : `${name} is already at ${term ? amountName(term.amount) : 'its largest'}`;
     setFlash({ seq: lastAdded.seq, x, y, text });
     const id = window.setTimeout(() => setFlash((f) => (f && f.seq === lastAdded.seq ? null : f)), 1400);
     return () => window.clearTimeout(id);

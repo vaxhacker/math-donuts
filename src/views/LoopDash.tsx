@@ -49,6 +49,7 @@ interface Walked {
   /** The path crosses a seam the stored pairs do not join across (from walkTurn): no turn, no count. */
   noJoin: boolean;
   jumpInside: boolean;
+  pinInside: boolean;
   pits: number[];
   isLoop: boolean;
   canShrink: boolean;
@@ -106,7 +107,7 @@ function walk(shape: ShapeInfo, terms: Term[], measure: Measure, loop: LoopKind,
         ? `${turns === 2 ? 'twice' : 'once'} ${coordPlain(shape.u)}, at ${coordAt(shape.v, probe.v)}${turns === 2 ? `, then at ${fmtCoord(1 - probe.v, shape.v.unit)} on the second round` : ''}`
         : `once ${coordPlain(shape.v)}, at ${coordAt(shape.u, probe.u)}`;
   return {
-    shape, path, f, pairs, lens, unwrapped, raw, total: w.total, throughPit: w.throughPit, noJoin: w.noJoin, jumpInside: w.jumpInside, pits,
+    shape, path, f, pairs, lens, unwrapped, raw, total: w.total, throughPit: w.throughPit, noJoin: w.noJoin, jumpInside: w.jumpInside, pinInside: w.pinInside, pits,
     isLoop, canShrink: isLoop && loopCanShrink(shape, loop), what, cycles: walkCycles(shape, terms, kind, loop),
     turns,
     twice: turns === 2 ? `This loop goes twice round the strip: that is how far it is back to where you started.${Math.abs(probe.v - 0.5) < 1e-9 ? ' (On the middle line it meets itself after once round; it goes twice round here too, for one rule.)' : ''}` : null,
@@ -153,7 +154,7 @@ const seriesOf = (() => {
         ? 'The path of the pair from one end to the other; (0, 0) is marked.'
         : W.throughPit
           ? 'The path passes through (0, 0): that is the pit on the loop.'
-          : `The path goes ${count === 0 ? '0 times' : Math.abs(count) === 1 ? 'once' : `${Math.abs(count)} times`} round (0, 0)${count < 0 ? ', clockwise' : ''}: that is the count.${W.canShrink && count !== 0 ? (W.jumpInside ? ' The pin is inside the loop, where every direction meets: no pit is needed.' : ' The loop can shrink to a point, so a pit is inside the loop.') : ''}`;
+          : `The path goes ${count === 0 ? '0 times' : Math.abs(count) === 1 ? 'once' : `${Math.abs(count)} times`} round (0, 0)${count < 0 ? ', clockwise' : ''}: that is the count.${W.canShrink && count !== 0 ? (W.jumpInside ? ` ${W.pinInside ? 'The pin' : 'A place where every direction meets'} is inside the loop${W.pinInside ? ', where every direction meets' : ''}: no pit is needed.` : ' The loop can shrink to a point, and the pairs have one value everywhere inside, so a pit is inside the loop.') : ''}`;
     const S: Series = {
       span,
       tAxis: {

@@ -1,12 +1,12 @@
 /* The digital protractors: walk a path of positions, add up how far the stored pair's direction turns.
    Positions are (u, v) in the shape's own coordinates. */
 
-import { directionOf, lengthOf } from './pair';
+import { directionOf, lengthOf, type Pair } from './pair';
 import { pitsOf, roundFlips, wrapPosition, type ShapeInfo } from './shapes';
 import { storedPair, type Term } from './sum';
 import { turnAlong, cyclesAlong, POSITIONS_CEILING } from './analyse';
 import { POSITIONS_PER_CYCLE } from './limits';
-import { ringCentre, spreadNow, spreadGNow } from './rings';
+import { ringCentre, spreadNow, spreadGNow, spreadOffsets, dirOf, shortWay } from './rings';
 
 export interface UV { u: number; v: number }
 
@@ -24,6 +24,9 @@ export interface Walk {
   /** Fan and Swirl: the path goes round the pin (or another place where every direction meets).
    *  The pairs have no one value there, so a count round it says nothing about pits. */
   jumpInside: boolean;
+  /** Of those places, the pin itself is the one inside (jumpInside without it: another place where
+   *  the offsets meet at 0, such as the far side of the donut). */
+  pinInside: boolean;
 }
 
 /** THE pit rule, for the Measure panel, the loop dashboard and the shape alike: a position on the path
@@ -66,8 +69,13 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
   const lens: number[] = [];
   const dirs: (number | null)[] = [];
   const pairs: { x: number; y: number }[] = [];
+  // Every pair is read at the position as it is stored: a coordinate run past 360° (or below 0°) is
+  // brought back into range first (on the Möbius strip onto the other side of the middle line), as the
+  // dashboard, the arrows and the shape read it. Past the 0° line the formula of a number that is not
+  // whole goes on to other values than the ones stored there.
+  const pairAt = (p: UV) => { const w = wrapPosition(shape, p); return storedPair(shape, terms, w.u, w.v); };
   for (const p of path) {
-    const s = storedPair(shape, terms, p.u, p.v);
+    const s = pairAt(p);
     pairs.push(s);
     const l = lengthOf(s);
     lens.push(l);
@@ -77,8 +85,8 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
   const tiny = pitTolerance(maxLen);
   // Between two samples, step the short way round a coordinate that wraps: a disc circle's samples go
   // 359° then 1°, and the straight line between them would search the far side of the shape.
-  const lenAt = (a: UV, b: UV, f: number) => lengthOf(storedPair(shape, terms,
-    a.u + shortMove(shape.u, a.u, b.u) * f, a.v + shortMove(shape.v, a.v, b.v) * f));
+  const at = (A: UV, B: UV, f: number): UV => ({ u: A.u + shortMove(shape.u, A.u, B.u) * f, v: A.v + shortMove(shape.v, A.v, B.v) * f });
+  const lenAt = (a: UV, b: UV, f: number) => lengthOf(pairAt(at(a, b, f)));
   // How much the length can change between two samples (twice the largest change seen): a dip can only
   // reach 0 between samples if it is lower than that, so a constant field is never searched.
   let maxStep = 0;
@@ -123,7 +131,11 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
     for (const which of ['u', 'v'] as const) {
       const c = which === 'u' ? shape.u : shape.v;
       if (!c.wraps || !crosses(c, a[which], b[which])) continue;
-      const other = which === 'u' ? (a.v + b.v) / 2 : (a.u + b.u) / 2;
+      // the other coordinate as stored on the side of the line next to the end of the coordinate (on
+      // the Möbius strip the second time round that is the other side of the middle line)
+      const wa = wrapPosition(shape, a), wb = wrapPosition(shape, b);
+      const top = wa[which] - c.min > (c.max - c.min) / 2 ? wa : wb;
+      const other = which === 'u' ? top.v : top.u;
       // the pair the rule gives at the end of the coordinate, against the pair stored at the position
       // that is (wrapPosition: the start again; on the Möbius strip the start on the other side of the
       // middle line)
@@ -135,53 +147,97 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
     }
   }
 
-  // jumps of the spread itself on the way (Fan and Swirl: where dir passes 0°, the pair of a number
-  // that is not whole jumps; and wherever else a spread meets itself with a jump): every step over
-  // which g changes by more than 90° is halved 40 times, keeping the half where g changes most, and
-  // the pairs at the two ends of what is left are compared
+  // Jumps of the spread on the way (on any spread but Stripes the pair is a function of g alone, so
+  // the pairs jump only where g does: where dir passes 0° for a number that is not whole, at the pin
+  // itself, where the Möbius strip's nearer naming changes, at the place opposite the pin on the
+  // sphere). Every step is halved, keeping the half where g changes most, until g changes by less
+  // than 0.001° ÷ the largest number there (no jump that could turn a pair by 0.001°) or 52 times;
+  // a change left after 52 halvings is a jump of g, and the pairs either side of it are compared,
+  // to within 0.000001 × the largest length on the path.
   const spread = spreadNow();
-  let jumpInside = false;
-  if (spread !== 'stripes') {
-    const gs = path.map((p) => spreadGNow(shape, p.u, p.v));
-    const jtol = 1e-4 * (maxLen + 1);
-    const at = (A: UV, B: UV, f: number): UV => ({ u: A.u + shortMove(shape.u, A.u, B.u) * f, v: A.v + shortMove(shape.v, A.v, B.v) * f });
+  let jumpInside = false, pinInside = false, unresolved = false;
+  const live = terms.filter((t) => lengthOf(t.amount) > 0);
+  const nTop = live.reduce((m, t) => Math.max(m, Math.abs(t.n)), 0);
+  const gAt = (p: UV) => { const w = wrapPosition(shape, p); return spreadGNow(shape, w.u, w.v); };
+  const gs = spread !== 'stripes' ? path.map(gAt) : [];
+  if (spread !== 'stripes' && nTop > 0 && maxLen > 0) {
+    const gEps = 1e-3 / Math.max(1, nTop);
+    const jtol = 1e-6 * maxLen;
     for (let i = 1; i < n && !noJoin; i++) {
-      if (!(Math.abs(gs[i]! - gs[i - 1]!) > 90)) continue;
       const A = path[i - 1]!, B = path[i]!;
       let lo = 0, hi = 1, glo = gs[i - 1]!, ghi = gs[i]!;
-      for (let k = 0; k < 40; k++) {
-        const m = (lo + hi) / 2, q = at(A, B, m), gm = spreadGNow(shape, q.u, q.v);
+      for (let k = 0; k < 52 && Math.abs(ghi - glo) > gEps; k++) {
+        const m = (lo + hi) / 2, gm = gAt(at(A, B, m));
         if (Math.abs(gm - glo) >= Math.abs(ghi - gm)) { hi = m; ghi = gm; } else { lo = m; glo = gm; }
       }
-      const qa = at(A, B, lo), qb = at(A, B, hi);
-      const sa = storedPair(shape, terms, qa.u, qa.v), sb = storedPair(shape, terms, qb.u, qb.v);
-      if (Math.abs(sa.x - sb.x) > jtol || Math.abs(sa.y - sb.y) > jtol) noJoin = true;
-    }
-    // Fan and Swirl: dir winds once round the pin (and round each place where the offsets meet at 0
-    // again); a path round such a place goes round a place where every direction meets
-    if (spread === 'fan' || spread === 'swirl') {
-      let wind = 0;
-      for (let i = 1; i < n; i++) wind += turnBetween(gs[i - 1]!, gs[i]!);
-      jumpInside = Math.abs(wind) > 180;
+      if (Math.abs(ghi - glo) <= gEps) continue;
+      const sa = pairAt(at(A, B, lo)), sb = pairAt(at(A, B, hi));
+      if (Math.hypot(sa.x - sb.x, sa.y - sb.y) > jtol) noJoin = true;
     }
   }
+  // Fan and Swirl: dir winds once round the pin (and round each place where the offsets meet at 0
+  // again); a path round such a place goes round a place where every direction meets
+  if (spread === 'fan' || spread === 'swirl') {
+    let wind = 0;
+    for (let i = 1; i < n; i++) wind += turnBetween(gs[i - 1]!, gs[i]!);
+    jumpInside = Math.abs(wind) > 180;
+    if (jumpInside) pinInside = windsRoundPin(shape, path);
+  }
 
-  // The turn from one sample to the next follows the pair between them (turnAlong splits any step of
-  // more than 45°): with a large whole number in the shape the direction can swing most of the way
-  // round between two samples, and the short way round would then count the wrong number of turns.
+  // The turn from one sample to the next follows the pair between them. On Stripes turnAlong splits
+  // any step of more than 45°. On every other spread the pair is Σ amount × cis(n × g): it moves at
+  // most L = Σ |amount| × |n| × π/180 for each degree g changes, so a step over which g changes by Δg
+  // with L × Δg below the shorter length at its two ends never comes near (0, 0), and its turn is
+  // the short way between the two ends. A longer step is halved (the pair and g worked out half-way),
+  // at most 50 times; a step that still is not that short is a place where the turn cannot be
+  // followed: no turn and no count there.
+  const Lg = live.reduce((s, t) => s + lengthOf(t.amount) * Math.abs(t.n), 0) * D;
+  const stepTurn = (A: UV, B: UV, f0: number, f1: number, s0: Pair, s1: Pair, g0: number, g1: number, depth: number): number | null => {
+    const d0 = directionOf(s0), d1 = directionOf(s1);
+    if (d0 === null || d1 === null) return null;
+    const short = Math.min(lengthOf(s0), lengthOf(s1));
+    if (Lg * Math.abs(shortWay(g1 - g0)) < short) return turnBetween(d0, d1);
+    if (depth >= 50) { unresolved = true; return turnBetween(d0, d1); }
+    const fm = (f0 + f1) / 2, q = at(A, B, fm), sm = pairAt(q), gm = gAt(q);
+    const l = stepTurn(A, B, f0, fm, s0, sm, g0, gm, depth + 1);
+    const r = l === null ? null : stepTurn(A, B, fm, f1, sm, s1, gm, g1, depth + 1);
+    return l === null || r === null ? null : l + r;
+  };
   let prevI = -1;
   for (let i = 0; i < n; i++) {
     const d = dirs[i]!;
     if (d !== null && prev !== null) {
       const A = path[prevI]!, B = path[i]!;
-      const du = shortMove(shape.u, A.u, B.u), dv = shortMove(shape.v, A.v, B.v);
-      const between = (f: number) => storedPair(shape, terms, A.u + du * f, A.v + dv * f);
-      total += turnAlong(between, 0, 1, pairs[prevI]!, pairs[i]!) ?? turnBetween(prev, d);
+      const step = spread !== 'stripes'
+        ? stepTurn(A, B, 0, 1, pairs[prevI]!, pairs[i]!, gs[prevI]!, gs[i]!, 0)
+        : turnAlong((f: number) => pairAt(at(A, B, f)), 0, 1, pairs[prevI]!, pairs[i]!);
+      total += step ?? turnBetween(prev, d);
     }
     if (d !== null) { prev = d; prevI = i; }
     cum.push(total);
   }
-  return { cum, total, throughPit, noJoin, pits, jumpInside };
+  if (unresolved && !throughPit) noJoin = true;
+  return { cum, total, throughPit, noJoin, pits, jumpInside, pinInside };
+}
+
+/** Does a closed path go round the pin itself? The winding of the offsets as they are (not joined,
+ *  so the pin is the only place they meet at 0 near it); a path that crosses the far side from the pin
+ *  (where an offset jumps from +top to −top) does not go round it. On the sphere a loop round the pin
+ *  also goes round the place opposite it: the pin counts as inside when the path stays nearer it. */
+function windsRoundPin(shape: ShapeInfo, path: UV[]): boolean {
+  const c = ringCentre();
+  let wind = 0, prev: number | null = null, pa = 0, pb = 0, dSum = 0;
+  for (const p of path) {
+    const w = wrapPosition(shape, p);
+    const o = spreadOffsets(shape, w.u, w.v, c);
+    if (prev !== null && (Math.abs(o.a - pa) > 90 || Math.abs(o.b - pb) > 90)) return false;
+    const d = dirOf(o.a, o.b);
+    if (prev !== null) wind += turnBetween(prev, d);
+    prev = d; pa = o.a; pb = o.b;
+    dSum += Math.hypot(o.a, o.b);
+  }
+  if (Math.abs(wind) <= 180) return false;
+  return shape.family !== 'sphere' || dSum / Math.max(1, path.length) < 90;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -335,19 +391,25 @@ export function circlePoint(shape: ShapeInfo, at: UV, size: number, f: number): 
 export function measurePoint(
   shape: ShapeInfo, kind: 'between' | 'loop', probe: UV, probe2: UV, loop: 'u' | 'v' | 'circle', size: number, t: number,
 ): UV {
+  // (one rule at every t, the ends too: the position as stored; twice round the Möbius strip the
+  // second round is on the other side of the middle line)
+  return wrapPosition(shape, measureRoutePoint(shape, kind, probe, probe2, loop, size, t));
+}
+
+/** The same point, not brought back into range: continuous along the whole path (past 360° on the
+ *  Möbius strip it is on the other face), as the path's own points are. */
+export function measureRoutePoint(
+  shape: ShapeInfo, kind: 'between' | 'loop', probe: UV, probe2: UV, loop: 'u' | 'v' | 'circle', size: number, t: number,
+): UV {
   const f = Math.max(0, Math.min(1, t));
-  const wrap = (p: UV): UV => wrapPosition(shape, p);
   if (kind === 'between') {
     const { du, dv } = betweenMove(shape, probe, probe2);
-    return wrap({ u: probe.u + du * f, v: probe.v + dv * f });
+    return { u: probe.u + du * f, v: probe.v + dv * f };
   }
-  if (loop === 'circle') return wrap(circlePoint(shape, probe, size, f));
+  if (loop === 'circle') return circlePoint(shape, probe, size, f);
   const c = loop === 'u' ? shape.u : shape.v;
-  const turns = loopTurns(shape, loop);
-  const w = lerp(c.min, c.min + (c.max - c.min) * turns, f);
-  const at = loop === 'u' ? { u: w, v: probe.v } : { u: probe.u, v: w };
-  // twice round the Möbius strip: the second round is on the other side of the middle line
-  return turns === 2 ? wrap(at) : at;
+  const w = lerp(c.min, c.min + (c.max - c.min) * loopTurns(shape, loop), f);
+  return loop === 'u' ? { u: w, v: probe.v } : { u: probe.u, v: w };
 }
 
 /** Can this loop be shrunk to a single position while staying on the shape? */
@@ -419,6 +481,8 @@ export interface MeasurePath {
   closed: boolean;
   /** The exact position at t (0 … 1), brought back into each coordinate's range (for readings). */
   pointAt(t: number): UV;
+  /** The exact position at t, not brought back (continuous, as `points`): where a marker is drawn. */
+  routeAt(t: number): UV;
 }
 
 export function measurePath(
@@ -430,6 +494,7 @@ export function measurePath(
   return {
     kind, points, closed: kind === 'loop',
     pointAt: (t) => measurePoint(shape, kind, probe, probe2, loop, size, t),
+    routeAt: (t) => measureRoutePoint(shape, kind, probe, probe2, loop, size, t),
   };
 }
 
@@ -438,6 +503,9 @@ export function measurePath(
  *  inputs give the same object back, so no two parts can ever show different counts. */
 export interface MeasureWalk { route: MeasurePath; walk: Walk; steps: number }
 let lastWalk: { key: unknown[]; out: MeasureWalk } | null = null;
+// the path alone is kept apart: it depends only on where it goes and its steps, so while a run turns
+// the amounts the path (and the marker walking it) stays the very same object
+let lastRoute: { key: unknown[]; route: MeasurePath } | null = null;
 export function measureWalk(
   shape: ShapeInfo, terms: Term[], kind: 'between' | 'loop', probe: UV, probe2: UV, loop: 'u' | 'v' | 'circle', size: number,
 ): MeasureWalk {
@@ -446,7 +514,9 @@ export function measureWalk(
   const key = [shape, terms, kind, probe, probe2, loop, size, spreadNow(), c.u, c.v];
   if (lastWalk && lastWalk.key.every((k, i) => k === key[i])) return lastWalk.out;
   const steps = walkSteps(shape, terms, kind, loop);
-  const route = measurePath(shape, kind, probe, probe2, loop, size, steps);
+  const rkey = [shape, kind, probe.u, probe.v, probe2.u, probe2.v, loop, size, steps];
+  if (!lastRoute || lastRoute.key.some((k, i) => k !== rkey[i])) lastRoute = { key: rkey, route: measurePath(shape, kind, probe, probe2, loop, size, steps) };
+  const route = lastRoute.route;
   const out = { route, walk: walkTurn(shape, terms, route.points), steps };
   lastWalk = { key, out };
   return out;

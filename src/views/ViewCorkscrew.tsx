@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { joinFailures, joinKey, fmtNum, fmtPair, storedPair, POSITIONS_PER_CYCLE } from '../core';
-import { useStore, useBeatDraw } from '../store';
+import { useStore, useSpreadKey, useBeatDraw } from '../store';
 import { positionsFor, cyclesAlong, lineAlong, type Axis } from '../core/analyse';
 import type { Pair } from '../core';
 import { Fx } from '../ui/Fx';
@@ -68,8 +68,9 @@ export function ViewCorkscrew({ axis, st }: { axis: Axis; st: CorkState }) {
   // and keeps which numbers are in, SPEC 54; else at every step, core/sum.ts joinKey)
   const running = useStore((s) => s.run !== null);
   const failKey = joinKey(shape, terms, running);
-  const spread = useStore((s) => s.spread);
-  const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spread]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (the spread and its pin: on Fan and Swirl the seam depends on where the pin is)
+  const spreadKey = useSpreadKey();
+  const fails = useMemo(() => joinFailures(shape, terms), [shape, failKey, spreadKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const fail = axis === 'u' ? fails.u : fails.v;
 
   const axisInfo = { min: c.min, max: c.max, ticks: coordTicks(c), tick: (v: number) => coordTick(c, v), name: coordAxis(c) };
