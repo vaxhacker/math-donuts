@@ -63,11 +63,11 @@ export function paintInto(paint: PaintKind, sx: Float32Array, sy: Float32Array, 
 }
 
 /* ---------------- the same paint worked out on the graphics card (SPEC 74.2) ----------------
-   The stored pair goes to the card as two pictures of numbers (x and y, one texel per mesh corner);
-   the card blends the PAIR between corners and over what one screen pixel covers, and only then
+   The stored pair is on the card as a picture of numbers (x, y and the length, one texel per mesh
+   corner; card.ts); the card blends the PAIR between corners and over what one screen pixel covers, and only then
    turns it into a colour, for every pixel. A thin dark line between two corners is then a line, not
    a row of dots, and where the pattern is finer than the screen the pair averages towards (0, 0)
-   and fades instead of flickering. The colours are the same rule as paintInto above. */
+   and fades instead of flickering (paint Length shows the average length there). The colours are the same rule as paintInto above. */
 
 /** The direction wheel as a row of bytes (RGBA), for the card. */
 export function wheelBytes(): Uint8Array {
@@ -82,8 +82,7 @@ const v3 = (c: readonly [number, number, number] | readonly number[]) => `vec3($
 /** GLSL: `vec3 pairPaint(vec2 uv)`, the paint's colour in linear light at a place of the paint
  *  picture. uKind: 0 direction, 1 x, 2 y, 3 length (QUAD_PAINTS order). uScale: sX, sY, sL. */
 export const PAIR_PAINT_GLSL = `
-uniform sampler2D tPairX;
-uniform sampler2D tPairY;
+uniform highp sampler2D tPair;
 uniform sampler2D tWheel;
 uniform int uKind;
 uniform vec3 uScale;
@@ -93,7 +92,8 @@ vec3 ppLinear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 vec3 pairPaint(vec2 uv) {
-  vec2 p = vec2(texture2D(tPairX, uv).r, texture2D(tPairY, uv).r);
+  vec4 at = texture2D(tPair, uv);
+  vec2 p = at.xy;
   float len = length(p);
   vec3 c;
   if (uKind == 0) {
@@ -103,6 +103,10 @@ vec3 pairPaint(vec2 uv) {
     float w = len < 1.0 ? sqrt(len) : 1.0;
     c = 1.0 + (wheel - 1.0) * w;
   } else if (uKind == 3) {
+    // where one pixel covers many corners: the average of their lengths (at.z), not the length of
+    // their average pair, which goes to 0 on a fine pattern and faded the paint
+    vec2 size = vec2(textureSize(tPair, 0)), dx = dFdx(uv) * size, dy = dFdy(uv) * size;
+    len = mix(len, at.z, clamp(0.5 * log2(max(1e-12, max(dot(dx, dx), dot(dy, dy)))), 0.0, 1.0));
     float q = clamp(len / uScale.z, 0.0, 1.0) * ${(SEQ.length - 1).toFixed(1)};
     int i = int(min(${(SEQ.length - 2).toFixed(1)}, floor(q)));
     c = mix(PP_SEQ[i], PP_SEQ[i + 1], q - float(i));

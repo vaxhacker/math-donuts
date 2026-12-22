@@ -10,6 +10,7 @@
    of the tip, named (and what has been traced so far while it goes round). One height whatever is in
    the list (section 28): the table always has the room of eight arrows, a "more" row and the sum. */
 
+import { lineForRun } from '../core/profile';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   SHAPES, storedPair, termPair, lengthOf, directionOf, fmtNum, fmtDeg, fmtCoord, fmtPair,
@@ -255,7 +256,7 @@ export function PositionMode({ table = true }: { table?: boolean } = {}) {
     // n × the same angle is the same line started further on): its drawing stays as it is.
     const same = !a.on && a.closed && useStore.getState().run === 'shift';
     const path = a.constant || same ? null : !a.on
-      ? (() => { const L = lineAlong(sh, list, 'u', a.v, a.N + 1); return Array.from(L.x, (x, i) => ({ x, y: L.y[i]! })); })()
+      ? (() => { const L = lineForRun(sh, list, 'u', a.v, a.N + 1); return Array.from(L.x, (x, i) => ({ x, y: L.y[i]! })); })()
       : a.uvPath.map((q) => { const w = wrapPosition(sh, q); return storedPair(sh, list, w.u, w.v); });
     liveDraw.current?.({
       arrows: ends.map((e, i) => ({ id: 'term' + i, from: i === 0 ? { x: 0, y: 0 } : ends[i - 1]!, to: e })),

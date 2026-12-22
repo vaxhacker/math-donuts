@@ -18,9 +18,16 @@ function loadWide(): number {
   } catch { return 10; }
 }
 
+/** Rows of the chart with `wide` cells to a row. */
+export const chartRows = (wide: number): number => Math.ceil(100 / wide);
+
 interface ChartState {
   k: number;
   wide: number;
+  /** The most rows the chart has had on this visit: it keeps that height, so a wider chart (fewer
+   *  rows) never shortens the column, which would move the list above it when the column is scrolled
+   *  to its end. */
+  rowsMost: number;
   setK(k: number): void;
   setWide(w: number): void;
 }
@@ -28,10 +35,11 @@ interface ChartState {
 export const useChart = create<ChartState>()((set) => ({
   k: K_MIN,
   wide: loadWide(),
+  rowsMost: chartRows(loadWide()),
   setK: (k) => set({ k: Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, Math.round(k))) }),
   setWide: (w) => {
     const wide = Math.max(WIDE_MIN, Math.min(WIDE_MAX, Math.round(w)));
-    set({ wide });
+    set((s) => ({ wide, rowsMost: Math.max(s.rowsMost, chartRows(wide)) }));
     try { localStorage.setItem(WIDE_KEY, String(wide)); } catch { /* conveniences only */ }
   },
 }));

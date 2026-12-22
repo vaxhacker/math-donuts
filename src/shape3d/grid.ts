@@ -443,6 +443,17 @@ export function ringTable(t: RingTable, terms: readonly Pick<Term, 'n' | 'amount
   return t;
 }
 
+/** g at every corner, into scratch.d, with its least and most: worked out again only when the shape,
+ *  the grid, the spread or the pin changed (then the object given back is a new one). */
+export function ringFieldFor(id: ShapeId, us: ArrayLike<number>, vs: ArrayLike<number>, c: { u: number; v: number }, scratch: RingScratch, spread: DotSpread): RingField {
+  const count = us.length * vs.length;
+  if (scratch.d.length !== count) { scratch.d = new Float64Array(count); scratch.field = null; }
+  const F = scratch.field;
+  if (F && F.id === id && F.us === us && F.vs === vs && F.spread === spread && F.cu === c.u && F.cv === c.v) return F;
+  const got = spreadField(spread, SHAPES[id], us, vs, c, scratch.d);
+  return (scratch.field = { id, us, vs, spread, cu: c.u, cv: c.v, lo: got.lo, hi: got.hi });
+}
+
 /** The stored pair on a spread round the pin (SPEC 58.3, 60.6) at every corner of a
  *  (us.length) × (vs.length) grid, u fastest, centred on the pin c: written into sx, sy. g at
  *  each corner, then F(g) from the table. On Rings the table runs from 0 to the largest d on the
@@ -454,16 +465,8 @@ export function sumRings(
 ): void {
   const shape = SHAPES[id];
   const count = us.length * vs.length;
-  if (scratch.d.length !== count) { scratch.d = new Float64Array(count); scratch.field = null; }
+  const got = ringFieldFor(id, us, vs, c, scratch, spread);
   const d = scratch.d;
-  // g at every corner: worked out again only when the shape, the grid, the spread or the pin changed
-  const F = scratch.field;
-  let got: { lo: number; hi: number };
-  if (F && F.id === id && F.us === us && F.vs === vs && F.spread === spread && F.cu === c.u && F.cv === c.v) got = F;
-  else {
-    got = spreadField(spread, shape, us, vs, c, d);
-    scratch.field = { id, us, vs, spread, cu: c.u, cv: c.v, lo: got.lo, hi: got.hi };
-  }
   let t: RingTable;
   if (spread === 'rings') t = ringTable(scratch.table, terms, spreadRange(spread, shape).hi);
   else {

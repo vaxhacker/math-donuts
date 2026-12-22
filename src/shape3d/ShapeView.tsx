@@ -1,5 +1,6 @@
 import { useDndContext, useDroppable } from '@dnd-kit/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   SHAPES, fades, storedPair, lengthOf, directionOf, fmtNum, amountName, isPlainAmount, fmtDeg, fmtCoord, fmtPair, patternName, joinFailures, joinKey,
   roundFlips, type Pair, type Term,
@@ -119,10 +120,10 @@ export function ShapeView() {
   useEffect(() => {
     // the first two rows carry the colour of the dashed line they are read off along; the engine also
     // asks for them itself while the dot is dragged, so the tip is right in the frame that moved it
-    const tipFor = (u: number, v: number): TipRow3[] => [
+    const tipFor = (u: number, v: number, drawn: Term[] = terms): TipRow3[] => [
       [shape.u.plain, fmtCoord(u, shape.u.unit), 'a'],
       [shape.v.plain, fmtCoord(v, shape.v.unit), 'b'],
-      ['pair', fmtPair(storedPair(shape, terms, u, v))],
+      ['pair', fmtPair(storedPair(shape, drawn, u, v))],
       ...(marks && !paintAll ? lookupRows(shape, marks, u, v) : []),
     ];
     engineRef.current?.setMarks({
@@ -136,13 +137,12 @@ export function ShapeView() {
       holdT,
       pingPong: m.kind === 'between',
       turnValid: !!m.walk && !m.walk.throughPit && !m.walk.noJoin,
-      tipAt: (u, v) => {
-        const st = useStore.getState();
-        const sh = SHAPES[st.shapeId];
+      tipAt: (u, v, drawn) => {
+        const sh = SHAPES[useStore.getState().shapeId];
         return [
           [sh.u.plain, fmtCoord(u, sh.u.unit)],
           [sh.v.plain, fmtCoord(v, sh.v.unit)],
-          ['pair', fmtPair(storedPair(sh, st.terms, u, v))],
+          ['pair', fmtPair(storedPair(sh, drawn, u, v))],
         ];
       },
       labels,
@@ -359,7 +359,7 @@ export function ShapeView() {
             <div key={'f' + flash.seq} className="datatip flash" style={{ left: flash.x, top: flash.y }}>{flash.text}</div>
           </>
         )}
-        {hover && !active && <HoverTip {...hover} terms={terms} marks={paintAll ? null : marks} />}
+        {hover && !active && <HoverTip {...hover} engine={engineRef.current} marks={paintAll ? null : marks} />}
         {noGL && (
           <div className="nogl">
             This picture needs WebGL, and this browser has it turned off or does not have it.
@@ -371,7 +371,17 @@ export function ShapeView() {
   );
 }
 
-function HoverTip({ u, v, x, y, w, h, terms, marks }: { u: number; v: number; x: number; y: number; w: number; h: number; terms: Term[]; marks: MarkSet | null }) {
+/** The tip at the pointer, read from the list the surface is drawn with, in the frame that draws it. */
+function HoverTip({ u, v, x, y, w, h, engine, marks }: { u: number; v: number; x: number; y: number; w: number; h: number; engine: ShapeEngine | null; marks: MarkSet | null }) {
+  const [, again] = useReducer((k: number) => k + 1, 0);
+  useEffect(() => {
+    if (!engine) return;
+    // (React would draw it a frame later by itself)
+    const f = () => flushSync(again);
+    engine.onTerms = f;
+    return () => { if (engine.onTerms === f) engine.onTerms = null; };
+  }, [engine]);
+  const terms = engine?.drawnTerms ?? [];
   const shape = SHAPES[useStore.getState().shapeId];
   const p = storedPair(shape, terms, u, v);
   const d = directionOf(p);

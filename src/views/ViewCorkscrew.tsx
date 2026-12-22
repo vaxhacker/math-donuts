@@ -4,6 +4,7 @@
    view of this box is the path their tip traces. One box of one height whatever is in the list
    (section 28), turned by the "look from" radio or by dragging. */
 
+import { lineForRun } from '../core/profile';
 import { useEffect, useMemo, useRef } from 'react';
 import { joinFailures, joinKey, fmtNum, fmtPair, storedPair, POSITIONS_PER_CYCLE } from '../core';
 import { useStore, useSpreadKey, useBeatDraw } from '../store';
@@ -16,7 +17,7 @@ import { Card, useLine, pairRows } from './common';
 import { CorkBox, LookRadio, useLook, lookShort, corkTop } from './Corkscrew';
 import { coordAxis, coordAt, coordGoing, coordRow, coordTicks, coordTick, stripFoot } from './words';
 
-const toPairs = (x: Float64Array, y: Float64Array): Pair[] => Array.from(x, (v, i) => ({ x: v, y: y[i]! }));
+const toPairs = (x: ArrayLike<number>, y: ArrayLike<number>): Pair[] => Array.from(x, (v, i) => ({ x: v, y: y[i]! }));
 
 /** The box's one height in the row (the arrows' sheet is sized to match, in views.css). */
 export const CORK_ROW_H = 430;
@@ -50,7 +51,7 @@ export function ViewCorkscrew({ axis, st }: { axis: Axis; st: CorkState }) {
   now.current = { shape, axis, fixed, count, live: L.live };
   useBeatDraw('corkscrew', (list) => {
     const a = now.current;
-    const ln = lineAlong(a.shape, list, a.axis, a.fixed, a.count);
+    const ln = lineForRun(a.shape, list, a.axis, a.fixed, a.count);
     liveDraw.current?.(toPairs(ln.x, ln.y), storedPair(a.shape, list, a.live.u, a.live.v));
   });
   // your position moved: this render draws it, newer than the last beat's places (SPEC 54.1)

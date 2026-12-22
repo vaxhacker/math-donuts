@@ -11,13 +11,15 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, directionKind, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread } from '../core';
+import { SHAPES, fmtCoord, wrapPosition, pitsOf, overFloor, roundFlips, contourSegments, contourLevels, contourStep, isFlatField, directionSegments, directionStep, directionKind, divergingRGB, sequentialRGB, SPREAD_WORDS, type ShapeId, type ShapeInfo, type Term, type Spread, type DotSpread } from '../core';
 import { marksRGB, countPos, isStartEnd, type MarkSet } from '../core/marks';
 import { DOT_WORD } from '../inspect/dots';
 import { startEndLabels } from './lookup';
 import type { Paint, Relief, ReliefSize } from '../store';
 import { makeDepthPicture, rasterise, isHidden, gridAt, rayTriangle, type DepthPicture } from './depthgrid';
-import { GRID, meshSize, lighterMesh, sumPatterns, makeScratch, contourCrossings, bandNormals, sumRings, makeRingScratch, type SumScratch, type RingScratch } from './grid';
+import { GRID, meshSize, lighterMesh, sumPatterns, makeScratch, contourCrossings, bandNormals, sumRings, ringFieldFor, makeRingScratch, type SumScratch, type RingScratch, type RingField } from './grid';
+import { makeProfile, fillProfile, profileAt, type Profile } from '../core/profile';
+import { numbersTexture, pairTarget, PairPass, PUSH_GLSL } from './card';
 import { paintInto, wheelBytes, WHEEL_STEPS, PAIR_PAINT_GLSL } from './paint';
 import { lastOnWay } from './edge';
 import { Overlay } from './overlay';
@@ -83,7 +85,7 @@ export interface Marks {
   tip: TipRow3[];
   /** The same rows for any position: the engine fills the tip itself while the white dot is dragged, so
    *  the tip is right in the frame that moved the dot (SPEC 52). */
-  tipFor?: (u: number, v: number) => TipRow3[];
+  tipFor?: (u: number, v: number, terms: Term[]) => TipRow3[];
   /** The hollow second dot ("Between two positions"), or null. */
   probe2: UVPos | null;
   /** The path walked by the protractor, or null. */
@@ -99,7 +101,7 @@ export interface Marks {
   /** Walk back and forth (a path between two positions) instead of round and round (a loop). */
   pingPong: boolean;
   /** Rows of the data tip for any position, used for the moving marker. */
-  tipAt: ((u: number, v: number) => [string, string][]) | null;
+  tipAt: ((u: number, v: number, drawn: Term[]) => [string, string][]) | null;
   /** Show the scales, the two read-off lines and the data tip. */
   labels: boolean;
 }
@@ -364,7 +366,14 @@ interface ShapeMesh {
   /** The paint worked out on the card (paint.ts PAIR_PAINT_GLSL): the pair's two pictures of numbers
    *  (they read sx and sy themselves) and each paint's scale; null where the card cannot (then the
    *  paint pictures above are filled with colours here, as before). */
-  pair: { x: THREE.DataTexture; y: THREE.DataTexture; scale: THREE.Vector3 } | null;
+  pair: {
+    x: THREE.DataTexture; y: THREE.DataTexture; to: THREE.WebGLRenderTarget; scale: THREE.Vector3;
+    /** What the shaders push the corners by (card.ts PUSH_GLSL): 0 while the page places them itself. */
+    push: THREE.Vector3; near: THREE.Vector2;
+  } | null;
+  /** The surface worked out on the card (SPEC 77): `pos` holds the true shape, the card pushes it, and
+   *  the few corners the page needs are worked out one by one into `at` (engine `corner`). */
+  card: CardMesh | null;
   sx: Float32Array; sy: Float32Array;
   scratch: SumScratch;
   /** The same on Rings (grid.ts sumRings): d at each corner and the profile's table. */
@@ -386,6 +395,16 @@ interface ShapeMesh {
   posB: Float32Array; nrmB: Float32Array; negN: Float32Array;
   /** The push at each corner (≥ 0) when a band. */
   push: Float32Array;
+}
+
+interface CardMesh {
+  /** The card is doing it now (else `pos` is the surface, as everywhere). */
+  on: boolean;
+  g: THREE.DataTexture; gFor: RingField | null;
+  curve: Profile;
+  at: Float32Array; stamp: Uint32Array; now: number;
+  /** The mesh lines, pushed by the same shader. */
+  lines: THREE.LineSegments;
 }
 
 /** Is the Möbius strip drawn as a band (SPEC 32)? With relief on and a size above 0. */
@@ -508,7 +527,7 @@ export class ShapeEngine {
   private toldAt = 0;
   /** While a run is on: the list for a frame's time (store.ts runFrame), drawn every frame (SPEC 54). */
   private runTerms: ((now: number) => Term[] | null) | null = null;
-  private runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: 0 };
+  private runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: 0, cost: Infinity };
   /* Half detail while the surface keeps changing (a run, a list gliding to a preset): a change to the finest meshes costs more than a frame, so while
      changes keep coming the mesh is drawn with at most LIGHT_CORNERS corners, and at full detail
      again LIGHT_REST ms after the last change. Never a band (the Möbius strip with relief). */
@@ -640,6 +659,7 @@ export class ShapeEngine {
     r.outputColorSpace = THREE.SRGBColorSpace;
     try { this.pairPaint = r.capabilities.isWebGL2 !== false && r.extensions.has('OES_texture_float_linear') && r.extensions.has('EXT_color_buffer_float') && !NO_PAIR_PAINT(); } catch { this.pairPaint = false; }
     r.domElement.dataset.paint = this.pairPaint ? 'card' : 'bytes';
+    this.cardField = this.pairPaint && !NO_CARD_FIELD(r);
     host.prepend(r.domElement);
     r.domElement.setAttribute('aria-hidden', 'true');
 
@@ -780,6 +800,7 @@ export class ShapeEngine {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.raf = -1; // never wake again
+    window.clearTimeout(this.restTimer);
     this.ro?.disconnect();
     this.sizeWatch?.disconnect();
     if (!this.ok) return;
@@ -815,6 +836,7 @@ export class ShapeEngine {
     for (const mat of [this.matFloor, this.matAxis, this.matGrid, this.matBoxEdge, this.matMeshLine, this.matWire, this.matSeam, this.matPath, this.matReadU, this.matReadV, this.matReadUBack, this.matReadVBack]) mat.dispose();
     for (const pl of [this.pathLine, ...this.pathLines]) pl?.geometry.dispose();
     clearGroup(this.readLines);
+    this.pass?.dispose();
     this.renderer.dispose();
     el.remove();
   }
@@ -826,7 +848,7 @@ export class ShapeEngine {
   setRunSource(f: ((now: number) => Term[] | null) | null, floor: (() => number) | null = null) {
     this.runTerms = f;
     this.runFloor = floor;
-    this.runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: performance.now() };
+    this.runBeat = { beat: 1, f: 0, sum: 0, n: 0, since: performance.now(), cost: Infinity };
     if (f) this.wake();
   }
 
@@ -870,6 +892,7 @@ export class ShapeEngine {
       if (surface) this.placeShapeLabels();
       if (!prev || !sameCentre(prev.centre, s.centre)) this.placePin();
     }
+    if (!prev || prev.terms !== s.terms) this.readTips();
     this.invalidate();
   }
 
@@ -906,10 +929,11 @@ export class ShapeEngine {
   setMarks(m: Marks) {
     if (!this.ok) return;
     const p = this.markState;
+    m = { ...m, tip: this.tipOf(m, m.probe) };
     // while a drag is on the engine owns the dragged dot: nothing that comes back from the store moves
     // it (SPEC 54); its tip is read at the engine's place
     if (p && this.drag) {
-      if (this.drag.which === 'probe') m = { ...m, probe: p.probe, tip: m.tipFor ? m.tipFor(p.probe.u, p.probe.v) : m.tip };
+      if (this.drag.which === 'probe') m = { ...m, probe: p.probe, tip: this.tipOf(m, p.probe) };
       else if (p.probe2 && m.probe2) m = { ...m, probe2: p.probe2 };
     }
     this.markState = m;
@@ -935,6 +959,22 @@ export class ShapeEngine {
     if (changed) { this.labelsDirty = true; this.invalidate(); }
   }
 
+  /** The list on the surface as drawn now: a glide's or a run's own, not the store's. */
+  get drawnTerms(): Term[] { return this.state?.terms ?? []; }
+  private tipOf(m: Marks, at: UVPos): TipRow3[] { return m.tipFor && this.state ? m.tipFor(at.u, at.v, this.drawnTerms) : m.tip; }
+  /** The readings on the figure, from the list the surface was just drawn with (so in a run or a glide
+   *  they are never behind the picture). */
+  private readTips() {
+    const m = this.markState;
+    if (!m || !this.sm) return;
+    m.tip = this.tipOf(m, m.probe);
+    this.setTip(m.tip);
+    if (this.walker.visible) this.placeWalker(this.walkT);
+    this.onTerms?.(this.drawnTerms);
+  }
+  /** Told of each list drawn (the pointer's own tip reads it). */
+  onTerms: ((terms: Term[]) => void) | null = null;
+
   /** The data tip's rows, written only when they read differently. True when written. */
   private tipNow = '';
   private setTip(rows: TipRow3[]): boolean {
@@ -953,7 +993,7 @@ export class ShapeEngine {
     if (!m || !this.sm) return;
     if (which === 'probe') {
       if (same2(m.probe, at)) return;
-      const next = { ...m, probe: at, tip: m.tipFor ? m.tipFor(at.u, at.v) : m.tip };
+      const next = { ...m, probe: at, tip: this.tipOf(m, at) };
       this.markState = next;
       // (on a spread the pattern stays round the pin: the dot only reads it)
       this.placeProbe(next);
@@ -1046,7 +1086,7 @@ export class ShapeEngine {
     // exact: a ray through the point against the cells round the estimate
     this.rayO.set(nx, ny, -1).unproject(this.camera);
     this.camera.getWorldDirection(this.rayD);
-    const { NU, NV, pos, shape } = sm;
+    const { NU, NV, shape } = sm, pos = sm.card?.on ? sm.card.at : sm.pos;
     const W = NU + 1;
     let best = Infinity, bi = g.fi, bj = g.fj;
     const o = this.rayO, d = this.rayD, h = this.hitOut;
@@ -1064,6 +1104,7 @@ export class ShapeEngine {
         for (let j = j0; j <= j1; j++) {
           for (let i = i0; i <= i1; i++) {
             const A = off + j * W + i, B = A + 1, C = A + W, Dk = C + 1;
+            if (sm.card?.on) { this.corner(A); this.corner(B); this.corner(C); this.corner(Dk); }
             if (rayTriangle(o.x, o.y, o.z, d.x, d.y, d.z, pos, A, B, Dk, h) && h.t < best) {
               best = h.t; bi = i + h.u + h.v; bj = j + h.v;
             }
@@ -1114,8 +1155,9 @@ export class ShapeEngine {
     const V = cam.matrixWorldInverse.elements, P = cam.projectionMatrix.elements, M = this.picMat;
     for (let q = 0; q < 16; q++) { M[q] = V[q]!; M[16 + q] = P[q]!; }
     M[32] = this.geomVersion;
-    const pos = sm.pos;
     const { k, sx, sy, sz } = cg;
+    let pos = sm.pos;
+    if (sm.card?.on) { for (let n = 0; n < k.length; n++) this.corner(k[n]!); pos = sm.card.at; }
     for (let n = 0; n < k.length; n++) {
       const b = k[n]! * 3;
       const x = pos[b]!, y = pos[b + 1]!, z = pos[b + 2]!;
@@ -1138,7 +1180,8 @@ export class ShapeEngine {
     for (const mm of this.sm?.meshes ?? []) this.scene.remove(mm);
     this.sm?.geom.dispose();
     for (const t of this.sm?.texs ?? []) t.dispose();
-    this.sm?.pair?.x.dispose(); this.sm?.pair?.y.dispose();
+    this.sm?.pair?.x.dispose(); this.sm?.pair?.y.dispose(); this.sm?.pair?.to.dispose();
+    this.dropCard();
     for (const m of this.sm?.mats ?? []) m.dispose();
     this.sm = null;
     this.clearMarkLines();
@@ -1293,27 +1336,21 @@ export class ShapeEngine {
     // The paint on the card where it can (see ShapeMesh.pair): the pair as two pictures of numbers.
     let pair: ShapeMesh['pair'] = null;
     if (this.pairPaint) {
-      const numbers = (a: Float32Array) => {
-        const t = new THREE.DataTexture(a, NU + 1, NV + 1, THREE.RedFormat, THREE.FloatType);
-        t.generateMipmaps = true;
-        t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.magFilter = THREE.LinearFilter;
-        t.anisotropy = this.maxAniso;
-        t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-        t.needsUpdate = true;
-        return t;
+      pair = {
+        x: numbersTexture(sx, NU + 1, NV + 1, THREE.RedFormat), y: numbersTexture(sy, NU + 1, NV + 1, THREE.RedFormat),
+        to: pairTarget(NU + 1, NV + 1, this.maxAniso), scale: new THREE.Vector3(1, 1, 1),
+        push: new THREE.Vector3(0, 0, 1), near: new THREE.Vector2(0, 1),
       };
-      pair = { x: numbers(sx), y: numbers(sy), scale: new THREE.Vector3(1, 1, 1) };
       for (let q = 0; q < 4; q++) {
         const mt = new THREE.MeshLambertMaterial({
           side: THREE.DoubleSide, flatShading: flat,
           polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
         });
-        const u = { tPairX: { value: pair.x }, tPairY: { value: pair.y }, tWheel: { value: this.wheelTex() }, uKind: { value: q }, uScale: { value: pair.scale } };
+        const u = { tPair: { value: pair.to.texture }, uPush: { value: pair.push }, uNear: { value: pair.near }, tWheel: { value: this.wheelTex() }, uKind: { value: q }, uScale: { value: pair.scale } };
         mt.onBeforeCompile = (sh) => {
           Object.assign(sh.uniforms, u);
-          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPairUv;')
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPairUv = uv;');
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vPairUv;\n${PUSH_GLSL(RELIEF_HOLD)}`)
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPairUv = uv;\ntransformed += normal * reliefPush(uv, position);');
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PAIR_PAINT_GLSL}`)
             .replace('#include <map_fragment>', 'diffuseColor.rgb *= pairPaint(vPairUv);');
         };
@@ -1403,7 +1440,7 @@ export class ShapeEngine {
     for (let q = 0; q < negN.length; q++) negN[q] = -baseN[q]!;
     this.sm = {
       id, shape, NU, NV, count, us, vs, base, baseN, geom, pos, nrm, flat, texData, texs, mats, meshes,
-      sx, sy, pair, scratch: makeScratch(), ring: makeRingScratch(), picU, picV,
+      sx, sy, pair, card: null, scratch: makeScratch(), ring: makeRingScratch(), picU, picV,
       lineCols: every(shape.u, NU), lineRows: every(shape.v, NV), box,
       band, negN, push: band ? new Float32Array(count) : none,
       posB: band ? pos.subarray(count * 3, 2 * count * 3) : none,
@@ -1421,7 +1458,8 @@ export class ShapeEngine {
       configurable: true,
       value: () => {
         const sm = this.sm;
-        return sm && { NU: sm.NU, NV: sm.NV, count: sm.count, band: sm.band, pos: Array.from(sm.pos), nrm: Array.from(sm.nrm), base: Array.from(sm.base) };
+        if (sm?.card?.on) for (let k = 0; k < sm.count; k++) this.corner(k);
+        return sm && { NU: sm.NU, NV: sm.NV, count: sm.count, band: sm.band, pos: Array.from(sm.card?.on ? sm.card.at : sm.pos), nrm: Array.from(sm.nrm), base: Array.from(sm.base) };
       },
     });
 
@@ -1430,6 +1468,13 @@ export class ShapeEngine {
       configurable: true,
       value: () => {
         const sm = this.sm;
+        // (worked out on the card: the card's own numbers, read back)
+        if (sm?.card?.on && sm.pair) {
+          this.fillPair();
+          const out = new Float32Array(sm.count * 4);
+          this.renderer.readRenderTargetPixels(sm.pair.to, 0, 0, sm.NU + 1, sm.NV + 1, out);
+          for (let k = 0; k < sm.count; k++) { sm.sx[k] = out[k * 4]!; sm.sy[k] = out[k * 4 + 1]!; }
+        }
         return sm && { NU: sm.NU, NV: sm.NV, rows: this.fieldRows, sx: sm.sx, sy: sm.sy, wrapsU: sm.shape.u.wraps, wrapsV: sm.shape.v.wraps };
       },
     });
@@ -1455,22 +1500,170 @@ export class ShapeEngine {
     }
   }
 
+  /** The picture drawn once more after the surface has come to rest: the frame that first draws newly
+   *  made lines was sometimes shown without some of them, and a still picture stayed so (SPEC 77). */
+  private restTimer = 0;
+  private drawAtRest() {
+    window.clearTimeout(this.restTimer);
+    this.restTimer = window.setTimeout(() => { if (this.raf !== -1) this.invalidate(); }, 200);
+  }
   private update() {
     const t0 = performance.now();
     this.updateNow();
+    this.drawAtRest();
     this.changeRun = t0 - this.changedAt < LIGHT_GAP ? this.changeRun + 1 : 0;
     this.changedAt = t0;
     this.changeCost = performance.now() - t0;
   }
 
   /** What the stored pairs in the mesh (sx, sy) were last worked out for, and their largest values. */
-  private pairsFor: { sm: object; terms: readonly Term[]; spread: Spread; cu: number; cv: number; rowsSame: boolean; range: PaintRange | null } | null = null;
+  private pairsFor: { sm: object; terms: readonly Term[]; spread: Spread; cu: number; cv: number; rowsSame: boolean; range: PaintRange | null; card: boolean } | null = null;
   /** The pairs (a pairsFor object) and the relief the surface's places were last worked out from. */
   private geomFor: { pairs: object; relief: string; size: number; fu: boolean; fv: boolean } | null = null;
   /** The last update moved the surface's places (relief worked out again, or taken off). */
   private placesMoved = false;
   /** The pairs last sent to the graphics card (sm.pair). */
   private pairSent: object | null = null;
+  private pass: PairPass | null = null;
+  /** The pair picture is to be filled again before the next draw: by which pass. */
+  private pairDue: 'pack' | 'profile' | null = null;
+  private fillPair() {
+    const sm = this.sm, due = this.pairDue;
+    if (!due || !sm?.pair) return;
+    this.pairDue = null;
+    this.pass ??= new PairPass();
+    if (due === 'profile' && sm.card) this.pass.fromProfile(this.renderer, sm.card.g, sm.card.curve, sm.pair.to);
+    else this.pass.fromPairs(this.renderer, sm.pair.x, sm.pair.y, sm.pair.to);
+  }
+
+  /** Can the card work out this surface by itself (SPEC 77)? On the finest meshes, on a spread, with
+   *  nothing on it that is built from every corner here (contour lines, the multiplicity lines, the
+   *  upright wall of relief Direction). */
+  private cardCan(s: EngineState, sm: ShapeMesh): boolean {
+    return !!sm.pair && sm.flat && !sm.band && !!s.centre && s.spread !== 'stripes' && s.relief !== 'direction'
+      && !s.contours && (s.quad || s.paint !== 'multiplicity') && this.cardField;
+  }
+  private cardField = false;
+  private rangeCurve = makeProfile();
+
+  private dropCard() {
+    const c = this.sm?.card;
+    if (!c) return;
+    c.g.dispose();
+    this.scene.remove(c.lines);
+    c.lines.geometry.dispose();
+    (c.lines.material as THREE.Material).dispose();
+    this.sm!.card = null;
+  }
+
+  /** The mesh lines of a surface the card pushes: the true shape's, with each point's place in the pair
+   *  picture, moved by the surface's own rule and drawn a hair nearer the eye. */
+  private cardLines(sm: ShapeMesh): THREE.LineSegments {
+    const { NU, NV, base, baseN, shape } = sm, W = NU + 1;
+    const uv = sm.geom.getAttribute('uv').array;
+    const pits = pitsOf(shape).map((p) => p.v);
+    const ks: number[] = [];
+    for (const i of sm.lineCols) if (!(shape.u.wraps && i === NU)) for (let j = 0; j < NV; j++) ks.push(j * W + i, (j + 1) * W + i);
+    for (const j of sm.lineRows) {
+      if ((shape.v.wraps && j === NV) || (j === 0 && pits.includes(shape.v.min)) || (j === NV && pits.includes(shape.v.max))) continue;
+      for (let i = 0; i < NU; i++) ks.push(j * W + i, j * W + i + 1);
+    }
+    const P = new Float32Array(ks.length * 3), N = new Float32Array(ks.length * 3), T = new Float32Array(ks.length * 2);
+    ks.forEach((k, q) => {
+      for (let c = 0; c < 3; c++) { P[q * 3 + c] = base[k * 3 + c]!; N[q * 3 + c] = baseN[k * 3 + c]!; }
+      T[q * 2] = uv[k * 2]!; T[q * 2 + 1] = uv[k * 2 + 1]!;
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(T, 2));
+    const mt = this.matMeshLine.clone(), pair = sm.pair!;
+    mt.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { tPair: { value: pair.to.texture }, uPush: { value: pair.push }, uNear: { value: pair.near } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${PUSH_GLSL(RELIEF_HOLD)}`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * (reliefPush(uv, position) + 0.002);')
+        .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += projectionMatrix[2][2] * 0.002;');
+    };
+    mt.customProgramCacheKey = () => 'pair-lines';
+    const l = new THREE.LineSegments(g, mt);
+    l.frustumCulled = false;
+    this.scene.add(l);
+    return l;
+  }
+
+  /** The surface on the card: the curve for the list, what to push by, and nothing for each corner.
+   *  Returns whether the places moved. */
+  private cardUpdate(s: EngineState, sm: ShapeMesh): boolean {
+    const spread = s.spread as DotSpread, c = s.centre!, pair = sm.pair!;
+    if (!sm.card) {
+      sm.card = {
+        on: false, g: numbersTexture(new Float32Array(sm.count), sm.NU + 1, sm.NV + 1, THREE.RedFormat), gFor: null, curve: makeProfile(),
+        at: new Float32Array(sm.count * 3), stamp: new Uint32Array(sm.count), now: 0, lines: this.cardLines(sm),
+      };
+    }
+    const C = sm.card, entering = !C.on;
+    if (entering) {
+      // the true shape and its normals in the mesh itself: the card pushes from there
+      C.on = true;
+      sm.pos.set(sm.base); sm.nrm.set(sm.baseN);
+      sm.geom.getAttribute('position').needsUpdate = true;
+      sm.geom.getAttribute('normal').needsUpdate = true;
+      C.lines.visible = true;
+      if (this.meshLines) { this.scene.remove(this.meshLines); this.meshLines.geometry.dispose(); this.meshLines = null; }
+    }
+    const F = ringFieldFor(sm.id, sm.us, sm.vs, c, sm.ring, spread);
+    if (C.gFor !== F) { C.gFor = F; (C.g.image.data as unknown as Float32Array).set(sm.ring.d); C.g.needsUpdate = true; }
+    const P = this.pairsFor;
+    if (!(P && P.card && P.sm === sm && P.terms === s.terms && P.spread === spread && P.cu === c.u && P.cv === c.v)) {
+      fillProfile(C.curve, s.terms, F.lo, F.hi);
+      const { maxAbsX, maxAbsY, maxLen } = C.curve;
+      this.pairsFor = { sm, terms: s.terms, spread, cu: c.u, cv: c.v, rowsSame: false, range: { maxAbsX, maxAbsY, maxLen }, card: true };
+      this.pairDue = 'profile';
+      this.pairSent = this.pairsFor;
+    }
+    const pf = this.pairsFor!, G = this.geomFor;
+    const same = !entering && !!G && G.pairs === pf && G.relief === s.relief && G.size === s.reliefSize;
+    this.geomFor = { pairs: pf, relief: s.relief, size: s.reliefSize, fu: s.fails.u, fv: s.fails.v };
+    const amt = s.relief === 'none' ? 0 : s.reliefSize * RELIEF_STEP, lim = RELIEF_LIMIT[s.shapeId], held = RELIEF_AXIS_HOLD[s.shapeId];
+    pair.push.set(amt === 0 ? 0 : s.relief === 'x' ? 1 : s.relief === 'y' ? 2 : 3, amt / lim, lim);
+    pair.near.set(held?.[0] ?? 0, held?.[1] ?? 1);
+    const moved = !same && (entering || amt !== 0 || this.lastAmt !== 0);
+    this.lastAmt = amt;
+    if (moved) {
+      C.now++;
+      const b = this.baseSphereOf(sm);
+      sm.geom.boundingSphere = (sm.geom.boundingSphere ?? new THREE.Sphere()).set(b.center, b.radius + (amt === 0 ? 0 : lim * Math.tanh((amt * RELIEF_HOLD) / lim)));
+      this.geomVersion++;
+    }
+    return moved;
+  }
+
+  /** The surface's corner k: the places it is in, worked out now if the card holds the surface. */
+  private pairTmp = new Float64Array(2);
+  private corner(k: number): Float32Array {
+    const sm = this.sm!, C = sm.card;
+    if (!C?.on) return sm.pos;
+    if (C.stamp[k] !== C.now) {
+      C.stamp[k] = C.now;
+      const { base, baseN } = sm, q = k * 3, s = this.state!;
+      let d = 0;
+      if (s.relief !== 'none' && s.reliefSize !== 0) {
+        profileAt(C.curve, sm.ring.d[k]!, this.pairTmp);
+        d = reliefPushFast(RELIEF_LIMIT[sm.id], s.reliefSize, reliefValue(sm.id, s.relief, this.pairTmp[0]!, this.pairTmp[1]!, 1));
+        if (RELIEF_AXIS_HOLD[sm.id]) d = reliefHeld(sm.id, d, Math.hypot(base[q]!, base[q + 1]!));
+      }
+      for (let c = 0; c < 3; c++) C.at[q + c] = base[q + c]! + baseN[q + c]! * d;
+    }
+    return C.at;
+  }
+  /** The pair stored at corner k, as drawn. */
+  private pairAtCorner(k: number): { x: number; y: number } {
+    const sm = this.sm!;
+    if (!sm.card?.on) return { x: sm.sx[k]!, y: sm.sy[k]! };
+    profileAt(sm.card.curve, sm.ring.d[k]!, this.pairTmp);
+    return { x: this.pairTmp[0]!, y: this.pairTmp[1]! };
+  }
+
   /** What the contour lines were last built from. */
   private contourFor: { pairs: object; q: string | null | undefined; gv: number } | null = null;
 
@@ -1485,6 +1678,15 @@ export class ShapeEngine {
     // (worked out again only when what they depend on changed: the mesh, the list, the spread or the
     // pin; a change of paint, of the four at once or of the lines alone keeps the pairs as they are)
     const spread = spreadOf(s);
+    const onCard = this.cardCan(s, sm);
+    this.renderer.domElement.dataset.surface = onCard ? 'card' : 'page';
+    if (!onCard && sm.card?.on) {
+      // back to the page: the pairs and the places are worked out here again
+      sm.card.on = false; sm.card.lines.visible = false;
+      sm.pair!.push.x = 0;
+      this.pairsFor = null; this.geomFor = null;
+    }
+    const cardMoved = onCard && this.cardUpdate(s, sm);
     const cu = s.centre?.u ?? NaN, cv = s.centre?.v ?? NaN;
     const P = this.pairsFor;
     let rowsSame: boolean;
@@ -1492,7 +1694,7 @@ export class ShapeEngine {
     else {
       rowsSame = s.centre && spread !== 'stripes' ? (sumRings(sm.id, s.terms, sm.us, sm.vs, s.centre, sx, sy, sm.ring, spread), false)
         : sumPatterns(sm.id, s.terms, sm.us, sm.vs, sx, sy, sm.scratch);
-      this.pairsFor = { sm, terms: s.terms, spread, cu, cv, rowsSame, range: null };
+      this.pairsFor = { sm, terms: s.terms, spread, cu, cv, rowsSame, range: null, card: false };
     }
     const pf = this.pairsFor!;
     const W1 = NU + 1;
@@ -1509,21 +1711,25 @@ export class ShapeEngine {
     if (!pf.range) {
       let maxAbsX = 0, maxAbsY = 0, maxLen2 = 0;
       const nRange = rowsSame ? W1 : count;
+      // (on a mesh the card could hold: read off the same curve as there, so putting the contour lines
+      // on or off does not change the scale by a hair)
+      const f = sm.flat && this.cardField && spread !== 'stripes' ? sm.ring.field : null;
       // (the largest length from the largest length squared: one square root, not one a corner)
-      for (let k = 0; k < nRange; k++) {
+      for (let k = 0; !f && k < nRange; k++) {
         const x = sx[k]!, y = sy[k]!;
         const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, l2 = x * x + y * y;
         if (ax > maxAbsX) maxAbsX = ax;
         if (ay > maxAbsY) maxAbsY = ay;
         if (l2 > maxLen2) maxLen2 = l2;
       }
-      pf.range = { maxAbsX, maxAbsY, maxLen: Math.sqrt(maxLen2) };
+      if (f) { const { maxAbsX: x, maxAbsY: y, maxLen: l } = fillProfile(this.rangeCurve, s.terms, f.lo, f.hi); pf.range = { maxAbsX: x, maxAbsY: y, maxLen: l }; }
+      else pf.range = { maxAbsX, maxAbsY, maxLen: Math.sqrt(maxLen2) };
     }
     const { maxAbsX, maxAbsY, maxLen } = pf.range;
     // the places are worked out again only when the pairs or the relief changed: a change of paint, of
     // the lines or of the four at once moves nothing
     const G = this.geomFor;
-    const placesSame = !!G && G.pairs === pf && G.relief === s.relief && G.size === s.reliefSize && G.fu === s.fails.u && G.fv === s.fails.v;
+    const placesSame = onCard || !!G && G.pairs === pf && G.relief === s.relief && G.size === s.reliefSize && G.fu === s.fails.u && G.fv === s.fails.v;
     this.geomFor = { pairs: pf, relief: s.relief, size: s.reliefSize, fu: s.fails.u, fv: s.fails.v };
     if (placesSame) { /* the surface stays where it is */ } else if (sm.band && rel) {
       // The Möbius strip (SPEC 32): it has no up, so the surface is pushed out both ways by the same
@@ -1617,7 +1823,7 @@ export class ShapeEngine {
       else gridNormals(pos, nrm, NU, NV, sm.shape, true, join);
     }
     this.lastAmt = amt;
-    this.placesMoved = moved;
+    this.placesMoved = moved || cardMoved;
 
     // 3. paint, from the colour maps the colour bar shows
     const sc = { sX: Math.max(1, maxAbsX), sY: Math.max(1, maxAbsY), sL: Math.max(1, maxLen) };
@@ -1632,7 +1838,7 @@ export class ShapeEngine {
       // with them; pairs worked out while Multiplicity showed no picture are sent on the way back)
       if (which.length) {
         sm.pair.scale.set(sc.sX, sc.sY, sc.sL);
-        if (this.pairSent !== pf) { sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true; this.pairSent = pf; }
+        if (this.pairSent !== pf) { sm.pair.x.needsUpdate = true; sm.pair.y.needsUpdate = true; this.pairDue = 'pack'; this.pairSent = pf; }
       }
     } else for (const q of which) {
       const data = texData[q]!;
@@ -1644,9 +1850,10 @@ export class ShapeEngine {
     // the grey mesh lines step back under the coloured lines (they still carry the form)
     // and further while Contours is on, so the contour lines are plainly not mesh lines (SPEC 53.6)
     this.matMeshLine.opacity = s.contours ? 0.12 : multi ? 0.16 : 0.3;
+    if (sm.card) (sm.card.lines.material as THREE.LineBasicMaterial).opacity = this.matMeshLine.opacity;
 
     const g = sm.geom;
-    if (moved || !g.boundingSphere) {
+    if (!onCard && (moved || !g.boundingSphere)) {
       (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       if (!sm.flat) (g.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;
       // with relief, a sphere round the true shape grown by the most any point moved holds the whole
@@ -1661,7 +1868,7 @@ export class ShapeEngine {
     this.labelsDirty = true;
 
     this.buildLines(amt !== 0, moved);
-    this.buildMarkLines(moved);
+    this.buildMarkLines(moved || cardMoved);
     // (the contour lines lie on the surface and read the pairs: built again only when either changed,
     // or the lines asked for)
     const C = this.contourFor;
@@ -1783,7 +1990,7 @@ export class ShapeEngine {
       return e;
     };
     const wallLines = !band && reliefOn && WALL_UPRIGHT && s.relief === 'direction' ? wallMeshSegs(wallEdges(), NU, NV, nrm, 0.002, base, baseN, s.shapeId, s.reliefSize) : null;
-    if (moved || !this.meshLines) this.meshLines = set(this.meshLines, band ? bandSegs() : wallLines ?? segs(pos, nrm, 0.002), this.matMeshLine);
+    if (!sm.card?.on && (moved || !this.meshLines)) this.meshLines = set(this.meshLines, band ? bandSegs() : wallLines ?? segs(pos, nrm, 0.002), this.matMeshLine);
     // the grey mesh of the true shape: on a band it is inside, so it is not drawn (SPEC 32)
     // (the true shape does not move: made once for the shape as it is built)
     if (reliefOn && !band && !this.wire) this.wire = set(this.wire, segs(base, baseN, 0.001), this.matWire);
@@ -1791,6 +1998,7 @@ export class ShapeEngine {
 
     clearGroup(this.seams);
     const tube = (ks: number[], closed: boolean, P = pos, N = nrm) => {
+      if (P === pos && sm.card?.on) { for (const k of ks) this.corner(k); P = sm.card.at; }
       const pts = ks.map((k) => new THREE.Vector3(
         P[k * 3]! + N[k * 3]! * 0.012, P[k * 3 + 1]! + N[k * 3 + 1]! * 0.012, P[k * 3 + 2]! + N[k * 3 + 2]! * 0.012,
       ));
@@ -2292,7 +2500,7 @@ export class ShapeEngine {
     }
     for (const p of this.pitLabels) {
       const k = this.gridK(p.u, p.v);
-      const pit = Math.hypot(sm.sx[k]!, sm.sy[k]!) < 1e-9;
+      const pit = Math.hypot(this.pairAtCorner(k).x, this.pairAtCorner(k).y) < 1e-9;
       p.l.shown = pit;
       p.l.el.hidden = !pit;
       if (pit) this.anchor(p.l, p.u, p.v, 0.04);
@@ -2360,7 +2568,7 @@ export class ShapeEngine {
     const { shape, NU, NV } = sm;
     let f = face;
     if (sm.band && Math.floor((u - shape.u.min) / (shape.u.max - shape.u.min)) % 2 !== 0) f = 1 - f;
-    const pos = sm.band && f ? sm.posB : sm.pos, baseN = sm.band && f ? sm.negN : sm.baseN;
+    const pos = sm.band && f ? sm.posB : sm.card?.on ? sm.card.at : sm.pos, baseN = sm.band && f ? sm.negN : sm.baseN;
     // A path may run past 360° or below 0° (a small circle across the 0° line): wrap it back.
     ({ u, v } = wrapPosition(shape, { u, v }));
     const fu = Math.max(0, Math.min(NU, ((u - shape.u.min) / (shape.u.max - shape.u.min)) * NU));
@@ -2372,6 +2580,7 @@ export class ShapeEngine {
     const ws = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b];
     let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0;
     for (let q = 0; q < 4; q++) {
+      if (sm.card?.on) this.corner(ks[q]!);
       const k = ks[q]! * 3, w = ws[q]!;
       x += pos[k]! * w; y += pos[k + 1]! * w; z += pos[k + 2]! * w;
       nx += baseN[k]! * w; ny += baseN[k + 1]! * w; nz += baseN[k + 2]! * w;
@@ -2629,7 +2838,7 @@ export class ShapeEngine {
     const sm = this.sm;
     const back = sm ? wrapPosition(sm.shape, w) : w;
     const tu = back.u, tv = back.v;
-    const rows = this.markState?.tipAt?.(tu, tv) ?? [];
+    const rows = this.markState?.tipAt?.(tu, tv, this.drawnTerms) ?? [];
     const valid = this.markState?.turnValid !== false;
     // (the turn row's name differs between a path and a loop: it is part of the key)
     const keys = rows.map((r) => r[0]).join('|') + (valid ? (this.markState?.pingPong ? '|turn-from' : '|turned') : '');
@@ -2966,7 +3175,9 @@ export class ShapeEngine {
     if (this.runTerms && this.state && this.onScreen) {
       const R = this.runBeat;
       // (and no faster than the page allows when its frames come late: store.ts giveWay, SPEC 54.1)
-      const ts = R.f++ % Math.max(R.beat, this.runFloor?.() ?? 1) === 0 ? this.runTerms(now) : null;
+      // (a step that costs next to nothing here, the card holding the surface, has nothing to give)
+      const floor = R.cost <= RUN_LIGHT_STEP ? 1 : this.runFloor?.() ?? 1;
+      const ts = R.f++ % Math.max(R.beat, floor) === 0 ? this.runTerms(now) : null;
       if (ts && ts !== this.state.terms) {
         this.runSteps++;
         const f = this.runTerms;
@@ -2976,7 +3187,7 @@ export class ShapeEngine {
         this.runTerms = f;
         R.sum += performance.now() - t0; R.n++;
         if (now - R.since >= 1000) {
-          const c = R.sum / R.n, beat = c <= 9 ? 1 : c <= 14 ? 2 : 3;
+          const c = (R.cost = R.sum / R.n), beat = c <= 9 ? 1 : c <= 14 ? 2 : 3;
           if (beat !== R.beat) { R.beat = beat; R.f = 1; }
           R.sum = 0; R.n = 0; R.since = now;
         }
@@ -3120,6 +3331,7 @@ export class ShapeEngine {
   private render() {
     const sm = this.sm, r = this.renderer;
     const labels = this.state?.labels ?? true;
+    this.fillPair();
     if (!sm) { r.render(this.scene, this.camera); return; }
     if (!this.state?.quad) {
       r.setScissorTest(false);
@@ -3390,6 +3602,19 @@ const LIGHT_CORNERS = 480 * 480, LIGHT_COST = 9, LIGHT_GAP = 80, LIGHT_REST = 40
 
 /** For the check scripts: a page opened with "#bytepaint" in its address paints the old way. */
 const NO_PAIR_PAINT = (): boolean => { try { return /bytepaint/.test(location.hash); } catch { return false; } };
+
+/** Where the surface stays on the page (SPEC 77): a page opened with "#pagefield", for the check
+ *  scripts, and a browser that draws in software, where the card's work would land on the processor. */
+const NO_CARD_FIELD = (r: THREE.WebGLRenderer): boolean => {
+  try {
+    if (/pagefield/.test(location.hash)) return true;
+    const gl = r.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
+    return !/cardfield/.test(location.hash) && /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+  } catch { return true; }
+};
+
+/** A run's step at or under this (ms) is drawn on every frame, however late other work makes them. */
+const RUN_LIGHT_STEP = 3;
 
 /** From this many corners a mesh is flat-shaded (ShapeMesh.flat): 480 × 480 and finer. */
 const FLAT_FROM = 230_000;

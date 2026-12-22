@@ -94,6 +94,7 @@ function ChartBody() {
   const terms = useStore((s) => s.terms);
   const noun = useStore((s) => SHAPES[s.shapeId].noun);
   const wide = useChart((s) => s.wide);
+  const rowsMost = useChart((s) => s.rowsMost);
   const inMap = useMemo(() => chartTerms(terms), [terms]);
   const [focusN, setFocusN] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -170,7 +171,7 @@ function ChartBody() {
         <span className="nc-key-shades">{SHADES.map((s) => <i key={s.lv} className="nc-sw nc-sw-step num" data-lv={s.lv}>{s.label}</i>)}</span>
       </div>
       <div
-        ref={grid} className="nc-grid" role="group" style={{ gridTemplateColumns: `repeat(${wide},minmax(0,1fr))` }}
+        ref={grid} className="nc-grid" role="group" style={{ gridTemplateColumns: `repeat(${wide},minmax(0,1fr))`, minHeight: rowsMost * 28 - 2 }}
         aria-label={`Number chart, 0 to 99, ${wide} to a row: press a number to put it in the ${noun} or take it out; arrow keys move`}
         onPointerDown={onDown} onPointerOver={onOver}
         onKeyDown={onKey}
