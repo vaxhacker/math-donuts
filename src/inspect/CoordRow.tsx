@@ -26,7 +26,9 @@ export function setCoord(c: Coord, value: number, flips = false): number {
 
 /** Read what was typed: "64", "64°", " 0.3 ", "−12" (the real minus sign too). */
 export function parseCoord(text: string): number {
-  return Number(text.replace(/[°\s]/g, '').replace('−', '-'));
+  const s = text.replace(/[°\s]/g, '').replace('−', '-');
+  // (an empty box is no number: Number('') would be 0)
+  return s === '' ? NaN : Number(s);
 }
 
 export function CoordRow(props: {

@@ -12,6 +12,8 @@ export function Segmented<T extends string>(props: {
 }) {
   const { label, value, options, onChange } = props;
   const ref = useRef<HTMLDivElement>(null);
+  // (Tab enters at the choice picked, or at the first one where none of these is: a shape from More)
+  const entry = options.some((o) => o.value === value) ? value : options.find((o) => !o.disabled)?.value;
   const onKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
@@ -29,7 +31,7 @@ export function Segmented<T extends string>(props: {
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          tabIndex={o.value === value ? 0 : -1}
+          tabIndex={o.value === entry ? 0 : -1}
           disabled={o.disabled}
           title={o.title}
           onClick={() => onChange(o.value)}

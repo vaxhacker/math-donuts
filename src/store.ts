@@ -248,6 +248,11 @@ export function runFrame(now: number): Term[] | null {
   return frameList.terms;
 }
 
+/** The list as it is drawn now: the last frame's while a run is on (the store's own list is a text
+ *  step, up to 1 / RUN_TEXT_HZ s behind the picture), else the store's. Every change to the list
+ *  starts from this one, so a change made during a run does not turn the picture back. */
+export const listNow = (): Term[] => (useStore.getState().run && frameList ? frameList.terms : useStore.getState().terms);
+
 /** The list a run left when it was stopped (the last frame's): drawn as it is, not eased to. */
 export const runEnd = { terms: null as Term[] | null };
 
@@ -371,6 +376,33 @@ export function giveWay(level: number, calm: number, late: number): { level: num
   if (calm + 1 >= YIELD_CALM && level > 0) return { level: level - 1, calm: 0 };
   return { level, calm: level > 0 ? calm + 1 : 0 };
 }
+/** The display's own frame interval in ms, from the gaps between idle frames: a low tenth of them, as
+ *  a busy moment only makes a gap longer. From 60 Hz (also the answer with too few gaps) down to 30. */
+export function displayGapOf(gaps: number[]): number {
+  if (gaps.length < 10) return 1000 / 60;
+  const s = [...gaps].sort((a, b) => a - b);
+  return Math.min(1000 / 30, Math.max(1000 / 60, s[Math.floor(s.length / 10)]!));
+}
+/** A frame this long after the last one (ms) is late: 20 at 60 Hz, a fifth over the interval on a slower display. */
+export const lateAfter = (gap: number): number => Math.max(20, 1.2 * gap);
+let displayGap = 1000 / 60;
+let gapTimer = 0;
+/** Measure the display's interval over 30 frames, a second from now, while no run is on. */
+function measureDisplay(): void {
+  if (typeof requestAnimationFrame !== 'function' || typeof window === 'undefined') return;
+  window.clearTimeout(gapTimer);
+  gapTimer = window.setTimeout(() => {
+    const gaps: number[] = [];
+    let last = 0;
+    const f = (now: number) => {
+      if (useStore.getState().run || document.hidden) return;
+      if (last) gaps.push(now - last);
+      last = now;
+      if (gaps.length < 30) requestAnimationFrame(f); else displayGap = displayGapOf(gaps);
+    };
+    requestAnimationFrame(f);
+  }, 1000);
+}
 /** The slowest beat a level allows the figures (1 to 3) and the 3D figure's step (1 to 3). */
 export function yieldBeats(level: number): { figures: number; surface: number } {
   return { figures: Math.min(3, 1 + level), surface: level <= 2 ? 1 : Math.min(3, level - 1) };
@@ -391,6 +423,10 @@ export function useSpreadKey(): string {
 /** useSpreadKey's value for a state. */
 export const spreadKeyOf = (s: Pick<State, 'spread' | 'pin'>): string => (s.spread !== 'stripes' ? `${s.spread}:${s.pin.u},${s.pin.v}` : 's');
 
+/** Where the travelling dot rests: at the hollow dot in Between two positions (the whole path's turn),
+ *  else at the start of the loop. */
+const restT = (m: State['measure']): number => (m === 'between' ? 1 : 0);
+
 /** Where the reader is now, from the parts of the state it depends on. */
 function liveOf(s: Pick<State, 'shapeId' | 'measure' | 'probe' | 'probe2' | 'loop' | 'loopSize' | 'loopT'>): { u: number; v: number } {
   if (s.measure === 'off') return { ...s.probe };
@@ -401,7 +437,7 @@ function liveOf(s: Pick<State, 'shapeId' | 'measure' | 'probe' | 'probe2' | 'loo
  *  `cur` and changes nothing. loadPreset sets exactly this; the Presets menu's preview draws
  *  `{ ...cur, ...patch }`. A list preset gives the list (and its relief if it has one) and keeps the
  *  rest; a scene also gives the shape and the whole picture (SPEC section 39). */
-export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | 'loop' | 'probe'>): Partial<State> | null {
+export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | 'loop' | 'probe' | 'measure'>): Partial<State> | null {
   const p = presetById(id);
   if (!p) return null;
   const terms = presetTerms(p);
@@ -420,7 +456,7 @@ export function presetPatch(id: string, cur: Pick<State, 'shapeId' | 'picks' | '
   if (sc.shape !== cur.shapeId) {
     const probe = sc.probe ? { ...sc.probe } : { ...SHAPES[sc.shape].start };
     Object.assign(patch, {
-      shapeId: sc.shape, probe, probe2: secondStart(sc.shape, probe), loopT: 0, picks: cur.picks + 1,
+      shapeId: sc.shape, probe, probe2: secondStart(sc.shape, probe), loopT: restT(cur.measure), picks: cur.picks + 1,
       loop: loopsFor(sc.shape).includes(cur.loop) ? cur.loop : loopsFor(sc.shape)[0]!,
     });
   } else if (sc.probe) patch.probe = { ...sc.probe };
@@ -464,7 +500,7 @@ export const useStore = create<State>()((rawSet, get) => {
     // goes up by 1 to at most 3, its phase kept; one already at 3 or more (from an operation) stays as
     // it is (core/row.ts amountPlusOne, which the key's line reads too).
     const n = hundredth(n0);
-    const terms = get().terms;
+    const terms = listNow();
     const found = terms.find((t) => t.n === n && t.m === 0);
     addSeq += 1;
     // (a change by hand: Undo takes it back)
@@ -488,11 +524,11 @@ export const useStore = create<State>()((rawSet, get) => {
   setAmount(id, amount) {
     // By hand a length goes from 0 up to 3, whatever the direction ("starts at", SPEC 40); one that an
     // operation made longer may only come down.
-    const t0 = get().terms.find((t) => t.id === id);
+    const terms = listNow();
+    const t0 = terms.find((t) => t.id === id);
     const cap = Math.max(AMOUNT_MAX, t0 ? Math.hypot(t0.amount.x, t0.amount.y) : 0);
     const len = Math.hypot(amount.x, amount.y);
     const a = len > cap ? { x: (amount.x * cap) / len, y: (amount.y * cap) / len } : amount;
-    const terms = get().terms;
     set({
       terms: terms.map((t) => (t.id === id ? { ...t, amount: a } : t)),
       // (a change by hand: Undo takes it back)
@@ -507,20 +543,20 @@ export const useStore = create<State>()((rawSet, get) => {
     if (!op) return null;
     // (a number past ±99, or an amount past AMOUNT_LIMIT, or one that is not a number at all, is
     // refused: nothing changes; core/limits.ts checkTerms, the shelf's check too)
-    const checked = checkTerms(op.apply(get().terms));
+    const checked = checkTerms(op.apply(listNow()));
     if (!checked.ok) return checked.why;
-    const out = checked.terms;
+    const out = checked.terms, was = listNow();
     // Where the whole numbers change, the old patterns fade out and the new ones grow in (new ids);
     // where only the amounts change, the same terms glide to their new amounts.
     const movesN = id === 'times1' || id === 'divide1' || id === 'mirror';
     // (what Undo takes back is named as its button is, under the list: "all numbers + 1", "Shift 30°")
     // (Shift's button carries one name on every spread, the shape's own: "Shift 30°", "Shift 1/12")
     const label = id === 'shift' ? stripesShiftName(SHAPES[get().shapeId]) : OP_WORDS[id].full;
-    set({ terms: movesN ? withNewIds(out) : out, undo: { label, terms: get().terms, from: 'op' } });
+    set({ terms: movesN ? withNewIds(out) : out, undo: { label, terms: was, from: 'op' } });
     return null;
   },
   setNumber(n, on) {
-    const terms = get().terms;
+    const terms = listNow();
     const next = setChartNumber(terms, n, on);
     if (next === terms) return;
     // (a change by hand: Undo takes it back)
@@ -532,7 +568,7 @@ export const useStore = create<State>()((rawSet, get) => {
     } else set({ terms: next, undo });
   },
   applyRule(label, terms) {
-    const cur = get().terms;
+    const cur = listNow();
     if (terms === cur || (terms.length === cur.length && terms.every((t, i) => t === cur[i]))) return;
     set({ terms, undo: { label, terms: cur, from: 'chart' } });
   },
@@ -574,7 +610,7 @@ export const useStore = create<State>()((rawSet, get) => {
       const Y = runYield;
       // (the first second is not counted: the first frames of a run are slow once, whatever the load)
       if (Y.since < 0) Y.since = now + 1000;
-      if (Y.last && now > Y.since) { Y.frames++; if (now - Y.last > 20) Y.late++; }
+      if (Y.last && now > Y.since) { Y.frames++; if (now - Y.last > lateAfter(displayGap)) Y.late++; }
       Y.last = now;
       if (now - Y.since >= 1000 && Y.frames) {
         const g = giveWay(Y.level, Y.calm, Y.late / Y.frames);
@@ -657,10 +693,10 @@ export const useStore = create<State>()((rawSet, get) => {
     try { set(last ? { run: null, terms: last, undo: runner.undo } : { run: null }); } finally { runner.stepping = false; }
   },
   setM(id, m) {
-    set({ terms: get().terms.map((t) => (t.id === id ? { ...t, m } : t)) });
+    set({ terms: listNow().map((t) => (t.id === id ? { ...t, m } : t)) });
   },
   removeTerm(id) {
-    const terms = get().terms;
+    const terms = listNow();
     const gone = terms.find((t) => t.id === id);
     if (!gone) return;
     // (a change by hand: Undo takes it back)
@@ -668,7 +704,7 @@ export const useStore = create<State>()((rawSet, get) => {
   },
   clear() {
     // undoable, as an operation is (SPEC 62.2)
-    const terms = get().terms;
+    const terms = listNow();
     if (!terms.length) return;
     // (named as its button is: "All out")
     set({ terms: [], undo: { label: 'All out', terms, from: 'op' } });
@@ -688,7 +724,7 @@ export const useStore = create<State>()((rawSet, get) => {
       probe2: secondStart(id, SHAPES[id].start),
       loop: loopsFor(id).includes(loop) ? loop : loopsFor(id)[0]!,
       walking: false,
-      loopT: 0,
+      loopT: restT(get().measure),
       picks: get().picks + 1,
     });
   },
@@ -764,5 +800,6 @@ export const useStore = create<State>()((rawSet, get) => {
 // A run stops by itself when the page is hidden (another tab, the window minimised), and never starts
 // by itself (SPEC 41).
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => { if (document.hidden) useStore.getState().stopRun(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) useStore.getState().stopRun(); else measureDisplay(); });
+  measureDisplay();
 }

@@ -51,6 +51,9 @@ export function turnBetween(a: number, b: number): number {
   return d;
 }
 
+/** The most halvings one walk may take to follow the turn (well under a tenth of a second's work). */
+const HALVINGS_MOST = 20000;
+
 /**
  * Walk the stored pair along a path and add up its direction changes.
  *
@@ -155,7 +158,7 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
   // a change left after 52 halvings is a jump of g, and the pairs either side of it are compared,
   // to within 0.000001 × the largest length on the path.
   const spread = spreadNow();
-  let jumpInside = false, pinInside = false, unresolved = false;
+  let jumpInside = false, pinInside = false, unresolved = false, halvings = 0;
   const live = terms.filter((t) => lengthOf(t.amount) > 0);
   const nTop = live.reduce((m, t) => Math.max(m, Math.abs(t.n)), 0);
   const gAt = (p: UV) => { const w = wrapPosition(shape, p); return spreadGNow(shape, w.u, w.v); };
@@ -189,15 +192,17 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
   // most L = Σ |amount| × |n| × π/180 for each degree g changes, so a step over which g changes by Δg
   // with L × Δg below the shorter length at its two ends never comes near (0, 0), and its turn is
   // the short way between the two ends. A longer step is halved (the pair and g worked out half-way),
-  // at most 50 times; a step that still is not that short is a place where the turn cannot be
-  // followed: no turn and no count there.
+  // at most 50 times, and at most HALVINGS_MOST times over the whole path; a step that still is not
+  // that short is a place where the turn cannot be followed: no turn and no count there. A path
+  // through a pit or across a jump has no turn at all, so none of its steps is halved.
+  const follow = !throughPit && !noJoin;
   const Lg = live.reduce((s, t) => s + lengthOf(t.amount) * Math.abs(t.n), 0) * D;
   const stepTurn = (A: UV, B: UV, f0: number, f1: number, s0: Pair, s1: Pair, g0: number, g1: number, depth: number): number | null => {
     const d0 = directionOf(s0), d1 = directionOf(s1);
     if (d0 === null || d1 === null) return null;
     const short = Math.min(lengthOf(s0), lengthOf(s1));
     if (Lg * Math.abs(shortWay(g1 - g0)) < short) return turnBetween(d0, d1);
-    if (depth >= 50) { unresolved = true; return turnBetween(d0, d1); }
+    if (depth >= 50 || ++halvings > HALVINGS_MOST) { unresolved = true; return turnBetween(d0, d1); }
     const fm = (f0 + f1) / 2, q = at(A, B, fm), sm = pairAt(q), gm = gAt(q);
     const l = stepTurn(A, B, f0, fm, s0, sm, g0, gm, depth + 1);
     const r = l === null ? null : stepTurn(A, B, fm, f1, sm, s1, gm, g1, depth + 1);
@@ -208,7 +213,7 @@ export function walkTurn(shape: ShapeInfo, terms: Term[], path: UV[]): Walk {
     const d = dirs[i]!;
     if (d !== null && prev !== null) {
       const A = path[prevI]!, B = path[i]!;
-      const step = spread !== 'stripes'
+      const step = !follow ? null : spread !== 'stripes'
         ? stepTurn(A, B, 0, 1, pairs[prevI]!, pairs[i]!, gs[prevI]!, gs[i]!, 0)
         : turnAlong((f: number) => pairAt(at(A, B, f)), 0, 1, pairs[prevI]!, pairs[i]!);
       total += step ?? turnBetween(prev, d);

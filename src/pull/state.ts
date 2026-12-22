@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { SHAPES, newTermId, checkTerms, type Pair, type ShapeInfo, type Term } from '../core';
 import type { Axis } from '../core/analyse';
 import { lineRows, positionsFor, putBack, takeOut, type LineRows, type Pulled } from '../core/pull';
-import { useStore } from '../store';
+import { listNow, useStore } from '../store';
 
 export interface ShelfItem { n: number; m: number; amount: Pair }
 
@@ -69,7 +69,7 @@ export function everyRows(shape: ShapeInfo, terms: Term[], axis: Axis, k: number
 export function takeOutNow(k: number): void {
   const st = useStore.getState();
   const axis = st.lineAxis;
-  const { left, taken } = takeOut(st.terms, k, axis);
+  const { left, taken } = takeOut(listNow(), k, axis);
   if (!taken.length) return;
   usePull.setState((p) => ({ shelf: [...p.shelf, ...taken.map((t) => ({ n: t.n, m: t.m, amount: { ...t.amount } }))] }));
   st.setTerms(left);
@@ -79,7 +79,7 @@ export function takeOutNow(k: number): void {
 export function shelfBack(): { ok: true; terms: Term[] } | { ok: false; why: string } | null {
   const shelf = usePull.getState().shelf;
   if (!shelf.length) return null;
-  return checkTerms(putBack(useStore.getState().terms, shelf, newTermId));
+  return checkTerms(putBack(listNow(), shelf, newTermId));
 }
 
 /** Put everything on the shelf back into the shape; refused (the shelf kept as it is) where an amount
@@ -102,7 +102,7 @@ useStore.subscribe((s, prev) => {
 
 const WALK_MS = 5000;
 const STEPS_REDUCED = 12;
-let walker: { raf: number; iv: number; picks: number; reset: number; shapeId: string; axis: 'u' | 'v' } | null = null;
+let walker: { raf: number; iv: number; picks: number; reset: number; shapeId: string; axis: 'u' | 'v'; own: boolean } | null = null;
 
 
 export function stopWalk(): void {
@@ -113,10 +113,11 @@ export function stopWalk(): void {
   usePull.setState({ walkT: null });
 }
 
-// The reader taking over (a pick anywhere), Start over, or a change of shape or line ends the walk.
-useStore.subscribe((s) => {
+// The reader taking over (a pick anywhere), Start over, a change of shape or line, or anything else that
+// moves the white dot (a scene, a guide's step) ends the walk.
+useStore.subscribe((s, prev) => {
   const w = walker;
-  if (w && (s.picks !== w.picks || s.resetCount !== w.reset || s.shapeId !== w.shapeId || s.lineAxis !== w.axis)) stopWalk();
+  if (w && (s.picks !== w.picks || s.resetCount !== w.reset || s.shapeId !== w.shapeId || s.lineAxis !== w.axis || (!w.own && s.probe !== prev.probe))) stopWalk();
 });
 
 /** Walk your position once along the line, from its start to its end, so the average so far is seen
@@ -131,11 +132,13 @@ export function goOnceRound(): void {
     if (!walker) return;
     const t = c.min + (c.max - c.min) * Math.min(1, f);
     const s = useStore.getState();
+    walker.own = true;
     s.setProbe(axis === 'u' ? { u: t, v: s.probe.v } : { u: s.probe.u, v: t }, 'animation');
+    if (walker) walker.own = false;
     usePull.setState({ walkT: t });
     if (f >= 1) stopWalk();
   };
-  walker = { raf: 0, iv: 0, picks: st.picks, reset: st.resetCount, shapeId: st.shapeId, axis };
+  walker = { raf: 0, iv: 0, picks: st.picks, reset: st.resetCount, shapeId: st.shapeId, axis, own: false };
   const calm = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (calm) {
     let i = 0;

@@ -14,7 +14,7 @@ import { addTitle } from '../core/row';
 import { stripesShiftName } from '../core/spreads';
 import { codeByDivisor } from '../core/codes';
 import { useLfn } from '../lfn/state';
-import { AMOUNT_MAX, useStore, type Measure, type Paint, type Relief } from '../store';
+import { AMOUNT_MAX, listNow, useStore, type Measure, type Paint, type Relief } from '../store';
 import { usePull } from '../pull/state';
 import type { Look } from './guides';
 
@@ -92,7 +92,7 @@ const FIXED: Record<string, Target> = {
   labels: { name: fixed('Labels'), find: () => byText(qa('.fig-panel button'), 'Labels'), act: () => { const s = useStore.getState(); s.setLabels(!s.labels); } },
   code: {
     name: fixed('Code'), find: () => q('.ops-code button.op'),
-    act: () => { const s = useStore.getState(), qd = useLfn.getState().q; s.applyRule(`Code ÷ ${qd}`, codeOp(s.terms, codeByDivisor(qd).id)); },
+    act: () => { const s = useStore.getState(), qd = useLfn.getState().q; s.applyRule(`Code ÷ ${qd}`, codeOp(listNow(), codeByDivisor(qd).id)); },
   },
   'open:presets': { name: fixed('Presets'), find: () => q('button[aria-label^="Presets:"]'), opens: true },
   'open:more': { name: fixed('More'), find: () => q('button.shape-more'), opens: true },
@@ -109,7 +109,7 @@ function startStep(d: number, by: 1 | -1): number {
 }
 function rowStep(n: number, which: 'amt' | 'start', more: boolean): void {
   const st = useStore.getState();
-  const t: Term | undefined = st.terms.find((x) => x.n === n);
+  const t: Term | undefined = listNow().find((x) => x.n === n);
   if (!t) return;
   const len = lengthOf(t.amount), dir = directionOf(t.amount) ?? 0;
   if (which === 'amt') {

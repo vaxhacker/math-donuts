@@ -7,7 +7,7 @@ import {
 import { printPattern, plain, type Tok } from '../core/formula';
 import { SPREAD_WORDS, type Spread } from '../core/rings';
 import { SHIFT_DEG, START_STEP, RUN_DEG_PER_S, OP_CHANGES, OP_WORDS, ROW_PART_WORDS, scrambleTurn, type RunKind, type RowPart } from '../core/ops';
-import { useStore, useListTerms, useRunText, useBeatDraw, runDeg, AMOUNT_MAX } from '../store';
+import { useStore, listNow, useListTerms, useRunText, useBeatDraw, runDeg, AMOUNT_MAX } from '../store';
 import { Stepper } from '../ui/Stepper';
 import { ChartPanel } from '../numbers/Chart';
 import { TypeNumber, useTypeWhy } from '../numbers/TypeNumber';
@@ -299,7 +299,9 @@ const TermRow = memo(function TermRow({ t, fresh, lane, running }: { t: Term; fr
   // keeps the other.
   const len = lengthOf(t.amount);
   const dir = directionOf(t.amount) ?? 0;
-  const withLen = (l: number) => rowAmount(l, dir);
+  // (while a run is on the direction is the drawn list's: this row's text is a step behind it)
+  const dirNow = () => directionOf(listNow().find((x) => x.id === t.id)?.amount ?? t.amount) ?? dir;
+  const withLen = (l: number) => rowAmount(l, dirNow());
   const drawn = useRef<{ move: string; start: number | null } | null>(null);
   if (!running || drawn.current === null) {
     drawn.current = { move: waveMove(t.n, len, dir, lane.w, lane.most, lane.bandPx), start: waveStartY(t.n, len, dir, lane.w, lane.most, lane.bandPx) };
@@ -344,8 +346,8 @@ const TermRow = memo(function TermRow({ t, fresh, lane, running }: { t: Term; fr
             value={startText(t.amount)}
             canMinus={len > 0}
             canPlus={len > 0}
-            onMinus={() => a.setAmount(t.id, scale(cis(startStep(dir, -1)), len))}
-            onPlus={() => a.setAmount(t.id, scale(cis(startStep(dir, 1)), len))}
+            onMinus={() => a.setAmount(t.id, scale(cis(startStep(dirNow(), -1)), len))}
+            onPlus={() => a.setAmount(t.id, scale(cis(startStep(dirNow(), 1)), len))}
             field={{ text: startText(t.amount), commit: (s) => (len > 1e-9 ? typed(s, { min: 0, max: 360, decimals: 1, deg: true }, (v) => a.setAmount(t.id, rowAmount(len, v))) : refuse('amount 0: it has no phase.')) }}
           />
         </span>
@@ -1057,7 +1059,7 @@ function CodeControl({ disabled }: { disabled: boolean }) {
       <Stepper label="Code, the divisor" value={q} canMinus={q > 2} canPlus={q < 8} onMinus={() => lfn.stepQ(-1)} onPlus={() => lfn.stepQ(1)} />
       <button type="button" className="tbtn op" disabled={disabled} title={`Code ÷ ${q}: by what each number leaves when divided by ${q}, its row keeps its phase, has some added, or goes out`}
         aria-label={`Code ÷ ${q}`}
-        onClick={() => { const s = useStore.getState(); s.applyRule(`Code ÷ ${q}`, codeOp(s.terms, codeByDivisor(q).id)); }}>
+        onClick={() => { const s = useStore.getState(); s.applyRule(`Code ÷ ${q}`, codeOp(listNow(), codeByDivisor(q).id)); }}>
         <span className="op-name">Code:</span><span className="op-does">keep, flip, out</span>
       </button>
     </span>
